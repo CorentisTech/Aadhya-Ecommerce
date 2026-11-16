@@ -9,6 +9,8 @@ import { SearchOverlay } from '@/components/layout/SearchOverlay';
 import { ProductModal } from '@/components/ui/ProductModal';
 import { AccountPage } from '@/components/ui/AccountPage';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
+import { WhatsAppButton } from '@/components/ui/WhatsAppButton';
+import { OfflineGate } from '@/components/ui/OfflineGate';
 
 export const metadata: Metadata = {
   title: "Aadhya | Indian Women's Fashion & Numismatics",
@@ -42,6 +44,10 @@ export default function RootLayout({
             <ProductModal />
             <AccountPage />
             <MobileBottomNav />
+
+            {/* Global Communication & Offline Interceptors */}
+            <WhatsAppButton />
+            <OfflineGate />
           </AppProvider>
         </PageTransitionProvider>
       </body>

@@ -11,7 +11,10 @@ import {
   Truck,
   RotateCcw,
   ShieldCheck,
-  Lock
+  Lock,
+  Mail,
+  Phone,
+  MapPin
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { usePathname } from 'next/navigation';
@@ -79,6 +82,28 @@ export const Footer: React.FC = () => {
                 </a>
               );
             })}
+          </div>
+
+          {/* Contact Details */}
+          <div className="pt-2 space-y-2 text-xs text-white/70 font-light">
+            <div className="flex items-center space-x-2.5">
+              <Mail className="w-3.5 h-3.5 text-[#F26A2E] flex-shrink-0" />
+              <a href={`mailto:${websiteSettings?.contact_email || 'support@aadhya.co'}`} className="hover:text-white transition-colors duration-300">
+                {websiteSettings?.contact_email || 'support@aadhya.co'}
+              </a>
+            </div>
+            <div className="flex items-center space-x-2.5">
+              <Phone className="w-3.5 h-3.5 text-[#F26A2E] flex-shrink-0" />
+              <a href={`tel:${websiteSettings?.contact_phone || '+919284777145'}`} className="hover:text-white transition-colors duration-300">
+                {websiteSettings?.contact_phone || '+91 92847 77145'}
+              </a>
+            </div>
+            <div className="flex items-start space-x-2.5">
+              <MapPin className="w-3.5 h-3.5 text-[#F26A2E] flex-shrink-0 mt-0.5" />
+              <span className="leading-relaxed">
+                {websiteSettings?.contact_address || 'Heritage Boulevard, Luxury Avenue, Mumbai, Maharashtra 400001, India'}
+              </span>
+            </div>
           </div>
         </div>
 

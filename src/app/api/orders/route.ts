@@ -212,8 +212,10 @@ export async function POST(request: Request) {
       const isCOD = paymentMethod === 'COD';
 
       // Statuses strictly constrained to Postgres order_status and payment_status enums
+      // SECURITY: Orders must NEVER be marked 'PAID' at creation without cryptographic webhook verification.
+      // In mock/development mode or pending payment gateway integration, payment_status remains 'PENDING'.
       const orderStatus = isCOD ? 'CONFIRMED' : 'PENDING';
-      const paymentStatus = isCOD ? 'PENDING' : 'PAID';
+      const paymentStatus = 'PENDING'; // MOCK ISOLATION: Requires verified gateway webhook before becoming 'PAID'
       
       // Authoritative order insertion in Supabase / Postgres
       const orderRows = await queryDb(`

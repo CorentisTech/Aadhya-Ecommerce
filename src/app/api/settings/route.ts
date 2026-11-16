@@ -7,15 +7,16 @@ export async function GET() {
     const settings = await getOrSetCache(
       CacheKeys.cms('global'),
       async () => {
-        const rows = await queryDb(`SELECT * FROM website_settings WHERE id = 'default'`);
+        const rows = await queryDb(`SELECT * FROM website_settings WHERE id = 'fashion' OR id = 'default' ORDER BY CASE WHEN id = 'fashion' THEN 1 ELSE 2 END LIMIT 1`);
         if (!rows || rows.length === 0) {
           return {
             brand_name: 'AADHYA',
             contact_email: 'support@aadhya.co',
-            contact_phone: '+91 98765 43210',
-            contact_address: 'Heritage Boulevard, Mumbai, India',
+            contact_phone: '+91 92847 77145',
+            contact_address: 'Heritage Boulevard, Luxury Avenue, Mumbai, Maharashtra 400001, India',
             social_links: { instagram: '#', facebook: '#', youtube: '#' },
-            quick_links: []
+            quick_links: [],
+            is_maintenance: false
           };
         }
         return rows[0];

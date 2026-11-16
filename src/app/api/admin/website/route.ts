@@ -1,9 +1,14 @@
 import { NextResponse } from 'next/server';
 import { queryDb } from '@/utils/db';
 import { invalidateCachePattern } from '@/lib/cache';
+import { requireAdmin } from '@/utils/adminAuth';
+import { redis } from '@/lib/redis';
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const site = searchParams.get('site') === 'coins' ? 'coins' : 'fashion';
 
@@ -12,7 +17,7 @@ export async function GET(request: Request) {
       // Seed default if empty
       await queryDb(`
         INSERT INTO website_settings (id, brand_name, contact_email, contact_phone, contact_address)
-        VALUES ($1, 'AADHYA', 'support@aadhya.co', '+91 98765 43210', 'Heritage Boulevard, Mumbai, India')
+        VALUES ($1, 'AADHYA', 'support@aadhya.co', '+91 92847 77145', 'Heritage Boulevard, Mumbai, India')
         ON CONFLICT DO NOTHING
       `, [site]);
       const newRows = await queryDb(`SELECT * FROM website_settings WHERE id = $1`, [site]);
@@ -27,6 +32,9 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     let site = searchParams.get('site');
     
@@ -45,7 +53,8 @@ export async function PUT(request: Request) {
       terms_conditions,
       shipping_policy,
       social_links,
-      quick_links
+      quick_links,
+      is_maintenance
     } = body;
 
     // 1. Update Common Fields across ALL sites
@@ -58,6 +67,7 @@ export async function PUT(request: Request) {
         contact_phone = COALESCE($4, contact_phone),
         contact_address = COALESCE($5, contact_address),
         social_links = COALESCE($6, social_links),
+        is_maintenance = COALESCE($7, is_maintenance),
         updated_at = NOW()
     `, [
       brand_name,
@@ -65,7 +75,8 @@ export async function PUT(request: Request) {
       contact_email,
       contact_phone,
       contact_address,
-      social_links ? JSON.stringify(social_links) : null
+      social_links ? JSON.stringify(social_links) : null,
+      is_maintenance !== undefined ? Boolean(is_maintenance) : null
     ]);
 
     // 2. Update Policies and Quick Links ONLY for the selected site
@@ -92,11 +103,20 @@ export async function PUT(request: Request) {
     await queryDb(`
       INSERT INTO audit_logs (action, entity, entity_id, details)
       VALUES ('UPDATE_WEBSITE_SETTINGS', 'website_settings', $1, $2)
-    `, [site, JSON.stringify({ brand_name, contact_email })]);
+    `, [site, JSON.stringify({ brand_name, contact_email, admin_id: auth.user.id })]);
+
+    if (is_maintenance !== undefined) {
+      try {
+        await redis.set('aadhya:maintenance_mode', Boolean(is_maintenance));
+      } catch (redisErr) {
+        console.warn('Failed to update maintenance mode in Redis:', redisErr);
+      }
+    }
 
     // Invalidate Redis CMS and homepage caches immediately
     await invalidateCachePattern('aadhya:cache:*:cms*');
     await invalidateCachePattern('aadhya:cache:*:homepage*');
+    await invalidateCachePattern('aadhya:cache:*:settings*');
 
     return NextResponse.json({
       success: true,

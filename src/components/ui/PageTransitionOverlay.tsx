@@ -20,7 +20,19 @@ export const PageTransitionProvider: React.FC<{ children: React.ReactNode }> = (
 
   const isSharedPage = (path?: string | null) => {
     if (!path) return false;
-    return ['/wishlist', '/cart', '/checkout', '/account', '/admin'].some(p => path.startsWith(p));
+    return [
+      '/wishlist',
+      '/cart',
+      '/checkout',
+      '/account',
+      '/admin',
+      '/privacy-policy',
+      '/terms-and-conditions',
+      '/cancellation-and-refund',
+      '/shipping-policy',
+      '/track-order',
+      '/size-guide'
+    ].some(p => path.startsWith(p));
   };
 
   const currentDepartment = pathname?.includes('/numismatics') ? 'numismatics' : 'fashion';

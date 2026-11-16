@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
 import { queryDb } from '@/utils/db';
+import { requireAdmin } from '@/utils/adminAuth';
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('q') || '';
     const filter = searchParams.get('filter') || 'all';

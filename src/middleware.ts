@@ -8,9 +8,10 @@ import {
   publicApiRateLimit,
   adminRateLimit
 } from '@/lib/ratelimit';
+import { redis } from '@/lib/redis';
 
 /**
- * PRODUCTION TRAFFIC CONTROL MIDDLEWARE (Upstash Rate Limiting)
+ * PRODUCTION TRAFFIC CONTROL MIDDLEWARE (Upstash Rate Limiting & Security)
  * 
  * Protects APIs from bursts, abuse, and brute force while ensuring
  * normal product browsing remains fast and unrestricted.
@@ -18,15 +19,40 @@ import {
 export async function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
 
-  // Only apply to API routes
+  // 1. Maintenance Mode Gate for Storefront Routes
+  // Allow static files, admin portal, auth, maintenance page, and settings API
+  const isStaticAsset = pathname.startsWith('/_next') || 
+                        pathname.startsWith('/favicon') || 
+                        pathname.includes('.');
+  const isAdminOrExempt = pathname.startsWith('/admin') || 
+                          pathname.startsWith('/api/admin') || 
+                          pathname.startsWith('/api/auth') || 
+                          pathname.startsWith('/api/settings') || 
+                          pathname === '/maintenance';
+
+  if (!isStaticAsset && !isAdminOrExempt) {
+    try {
+      const isMaintenance = await redis.get<boolean | string>('aadhya:maintenance_mode');
+      if (isMaintenance === true || isMaintenance === 'true') {
+        const url = request.nextUrl.clone();
+        url.pathname = '/maintenance';
+        return NextResponse.redirect(url);
+      }
+    } catch {
+      // Fail-open: don't block traffic if Redis is unreachable
+    }
+  }
+
+  // Only apply rate limiting to API routes
   if (!pathname.startsWith('/api')) {
     return NextResponse.next();
   }
 
-  // Derive client identifier (IP + optional forwarded headers)
-  const forwardedFor = request.headers.get('x-forwarded-for');
+  // Derive client identifier (prioritize Cloudflare real IP, then X-Real-IP, then first forwarded IP)
+  const cfConnectingIp = request.headers.get('cf-connecting-ip');
   const realIp = request.headers.get('x-real-ip');
-  const ip = forwardedFor ? forwardedFor.split(',')[0].trim() : (realIp || '127.0.0.1');
+  const forwardedFor = request.headers.get('x-forwarded-for');
+  const ip = cfConnectingIp || realIp || (forwardedFor ? forwardedFor.split(',')[0].trim() : '127.0.0.1');
 
   try {
     let limitResult = null;
@@ -84,5 +110,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/api/:path*']
+  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)']
 };

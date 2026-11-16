@@ -80,7 +80,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Server configuration error: service role key not set' }, { status: 500 });
     }
 
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://scngfezqruhtgvyyuond.supabase.co';
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    if (!supabaseUrl) {
+      return NextResponse.json({ success: false, error: 'Server configuration error: Supabase URL not set' }, { status: 500 });
+    }
 
     // Create auth user via Supabase Admin API
     const createRes = await fetch(`${supabaseUrl}/auth/v1/admin/users`, {
@@ -155,6 +158,23 @@ export async function PUT(request: Request) {
       return NextResponse.json({ success: false, error: 'Cannot demote your own super admin account' }, { status: 400 });
     }
 
+    // Last-super-admin safeguard: check if demoting or deactivating a super_admin
+    if ((role && role !== 'super_admin') || status === 'disabled') {
+      const targetAdmin = await queryDb('SELECT role, is_active FROM administrators WHERE id = $1', [adminId]);
+      if (targetAdmin && targetAdmin[0]?.role === 'super_admin') {
+        const countRes = await queryDb(
+          "SELECT count(*)::int as count FROM administrators WHERE role = 'super_admin' AND is_active = true AND id != $1",
+          [adminId]
+        );
+        if ((countRes[0]?.count || 0) < 1) {
+          return NextResponse.json({ 
+            success: false, 
+            error: 'Cannot deactivate or demote the last remaining active Super Admin' 
+          }, { status: 400 });
+        }
+      }
+    }
+
     const updates: string[] = [];
     const params: any[] = [adminId];
     let paramIndex = 2;
@@ -215,6 +235,21 @@ export async function DELETE(request: Request) {
     // Cannot remove yourself
     if (adminId === session.user.id) {
       return NextResponse.json({ success: false, error: 'Cannot remove your own account' }, { status: 400 });
+    }
+
+    // Last-super-admin safeguard
+    const targetAdmin = await queryDb('SELECT role FROM administrators WHERE id = $1', [adminId]);
+    if (targetAdmin && targetAdmin[0]?.role === 'super_admin') {
+      const countRes = await queryDb(
+        "SELECT count(*)::int as count FROM administrators WHERE role = 'super_admin' AND is_active = true AND id != $1",
+        [adminId]
+      );
+      if ((countRes[0]?.count || 0) < 1) {
+        return NextResponse.json({ 
+          success: false, 
+          error: 'Cannot delete the last remaining active Super Admin' 
+        }, { status: 400 });
+      }
     }
 
     await queryDb(

@@ -2,9 +2,13 @@ import { NextResponse } from 'next/server';
 import { queryDb } from '@/utils/db';
 import { v4 as uuidv4 } from 'uuid';
 import { invalidateCachePattern } from '@/lib/cache';
+import { requireAdmin } from '@/utils/adminAuth';
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const department = searchParams.get('department');
 
@@ -26,6 +30,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const body = await request.json();
     const { title, subtitle, image_url, cta_text, cta_link, department = 'global', sort_order = 0 } = body;
 
@@ -55,6 +62,9 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const body = await request.json();
     const { id, title, subtitle, image_url, cta_text, cta_link, department, sort_order, is_active } = body;
 
@@ -91,6 +101,9 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ success: false, error: 'Banner ID required' }, { status: 400 });

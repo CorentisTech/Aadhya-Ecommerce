@@ -2,9 +2,13 @@ import { NextResponse } from 'next/server';
 import { queryDb, getDbPool } from '@/utils/db';
 import { v4 as uuidv4 } from 'uuid';
 import { invalidateCachePattern } from '@/lib/cache';
+import { requireAdmin } from '@/utils/adminAuth';
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const department = searchParams.get('department'); // 'fashion' | 'numismatics'
     const category = searchParams.get('category');
@@ -155,6 +159,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireAdmin(request);
+  if (!auth.authorized) return auth.response;
+
   const pool = getDbPool();
   const client = await pool.connect();
 

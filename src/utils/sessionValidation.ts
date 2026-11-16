@@ -78,9 +78,8 @@ export async function validateUserSession(request: Request) {
   return { valid: true, user, deviceId } as const;
 }
 
-const SUPER_ADMIN_EMAILS = ['admin@aadhya.co', 'premkarnawat1716@gmail.com'];
-
 // Admin-specific validation: checks user is authenticated against dedicated administrators table
+// SECURITY: Role authority comes from administrators table ONLY. No email-based auto-promotion.
 export async function validateAdminSession(request?: Request) {
   const supabase = await createClient();
   let user: any = null;
@@ -110,9 +109,8 @@ export async function validateAdminSession(request?: Request) {
   }
 
   const userEmail = (user.email || '').toLowerCase().trim();
-  const isSuperAdminEmail = SUPER_ADMIN_EMAILS.includes(userEmail);
 
-  // Check role from dedicated administrators table (Redis accelerated)
+  // Check role from dedicated administrators table ONLY (Redis accelerated)
   const adminCacheKey = `aadhya:session:admin:${user.id}`;
   try {
     let adminRecord = await getCache<{ role: string; is_active: boolean; permissions: any }>(adminCacheKey);
@@ -123,23 +121,12 @@ export async function validateAdminSession(request?: Request) {
         [user.id, userEmail]
       );
 
-      if ((!rows || rows.length === 0) && isSuperAdminEmail) {
-        // Auto-provision primary super admin in dedicated table if missing
-        adminRecord = { role: 'super_admin', is_active: true, permissions: ['all'] };
-        try {
-          await queryDb(`
-            INSERT INTO administrators (id, email, full_name, role, is_active, permissions)
-            VALUES ($1, $2, $3, 'super_admin', true, '["all"]'::jsonb)
-            ON CONFLICT (id) DO UPDATE SET is_active = true, role = 'super_admin'
-          `, [user.id, userEmail, user.user_metadata?.full_name || 'Admin']);
-        } catch (syncErr) {
-          console.warn('Auto-provision administrator error:', syncErr);
-        }
-      } else if (!rows || rows.length === 0) {
+      // SECURITY: Never auto-promote based on email. Admin must have an explicit DB record.
+      if (!rows || rows.length === 0) {
         return { valid: false, error: 'No administrator record found', status: 403 } as const;
-      } else {
-        adminRecord = rows[0];
       }
+
+      adminRecord = rows[0];
 
       // Cache admin role for 5 minutes
       if (adminRecord) {
@@ -157,12 +144,12 @@ export async function validateAdminSession(request?: Request) {
 
     const role = (adminRecord.role || '').toLowerCase().trim();
     const validRoles = ['super_admin', 'admin', 'editor', 'support'];
-    
-    if (!validRoles.includes(role) && !isSuperAdminEmail) {
+
+    if (!validRoles.includes(role)) {
       return { valid: false, error: 'Insufficient admin permissions', status: 403 } as const;
     }
 
-    return { valid: true, user, role: isSuperAdminEmail ? 'super_admin' : role } as const;
+    return { valid: true, user, role } as const;
   } catch (err) {
     console.error('Admin validation error:', err);
     return { valid: false, error: 'Internal error during validation', status: 500 } as const;

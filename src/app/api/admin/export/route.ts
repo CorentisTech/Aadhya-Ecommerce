@@ -1,17 +1,6 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@/utils/supabase/server';
 import { queryDb } from '@/utils/db';
-
-async function requireAdmin() {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return null;
-  const rows = await queryDb('SELECT role FROM profiles WHERE id = $1', [user.id]);
-  if (!rows || rows.length === 0) return null;
-  const role = rows[0].role;
-  if (role !== 'admin' && role !== 'super_admin') return null;
-  return user;
-}
+import { requireAdmin } from '@/utils/adminAuth';
 
 function toCSV(rows: any[], columns: { key: string; label: string }[]): string {
   const header = columns.map(c => `"${c.label}"`).join(',');
@@ -28,10 +17,8 @@ function toCSV(rows: any[], columns: { key: string; label: string }[]): string {
 
 export async function GET(request: Request) {
   try {
-    const admin = await requireAdmin();
-    if (!admin) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
 
     const { searchParams } = new URL(request.url);
     const type = searchParams.get('type');

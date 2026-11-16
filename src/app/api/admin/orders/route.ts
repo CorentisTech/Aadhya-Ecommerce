@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
 import { queryDb } from '@/utils/db';
+import { requireAdmin } from '@/utils/adminAuth';
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
     const search = searchParams.get('q') || '';
@@ -130,6 +134,9 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const body = await request.json();
     const {
       order_id,
@@ -139,9 +146,9 @@ export async function PUT(request: Request) {
       tracking_number,
       tracking_url,
       expected_delivery_date,
-      admin_note,
-      admin_id
+      admin_note
     } = body;
+    const admin_id = auth.user.id;
 
     if (!order_id || !action) {
       return NextResponse.json(

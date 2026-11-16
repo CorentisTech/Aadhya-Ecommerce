@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
 import { queryDb } from '@/utils/db';
 import { v4 as uuidv4 } from 'uuid';
+import { requireAdmin } from '@/utils/adminAuth';
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
     const priority = searchParams.get('priority');
@@ -95,6 +99,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const body = await request.json();
     const { customer_name, customer_email, customer_phone, subject, category, message, related_order_id, priority = 'MEDIUM' } = body;
 
@@ -127,8 +134,8 @@ export async function POST(request: Request) {
     // Insert first message
     await queryDb(`
       INSERT INTO ticket_messages (ticket_id, sender_name, sender_role, message)
-      VALUES ($1, $2, 'customer', $3)
-    `, [ticketId, customer_name, message]);
+      VALUES ($1, $2, 'admin', $3)
+    `, [ticketId, auth.user.user_metadata?.full_name || 'Admin', message]);
 
     return NextResponse.json({ success: true, ticket: ticketResult[0] });
   } catch (err: any) {

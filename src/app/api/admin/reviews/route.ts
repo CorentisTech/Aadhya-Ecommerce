@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { queryDb } from '@/utils/db';
 import { invalidateCachePattern, CacheKeys, invalidateCache } from '@/lib/cache';
+import { requireAdmin } from '@/utils/adminAuth';
 
 function normalizeSiteType(dep?: string | null): string {
   if (!dep) return 'fashion';
@@ -11,6 +12,9 @@ function normalizeSiteType(dep?: string | null): string {
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const department = searchParams.get('department');
     const search = searchParams.get('q');
@@ -75,6 +79,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const body = await request.json();
     const site_type = normalizeSiteType(body.site_type || body.department);
     const product_id = body.product_id || body.productId || null;
@@ -116,6 +123,9 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const queryId = searchParams.get('id');
     const body = await request.json();
@@ -217,6 +227,9 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 

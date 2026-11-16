@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
 import { queryDb } from '@/utils/db';
 import { invalidateCachePattern } from '@/lib/cache';
+import { requireAdmin } from '@/utils/adminAuth';
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const department = searchParams.get('department') || 'fashion';
 
@@ -20,6 +24,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const body = await request.json();
     const { department, strip_type, text_content, link_url, bg_color, text_color, is_active, sort_order } = body;
 
@@ -46,6 +53,9 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const body = await request.json();
     const { id, text_content, link_url, bg_color, text_color, is_active, sort_order } = body;
 
@@ -104,6 +114,9 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ success: false, error: 'ID required' }, { status: 400 });

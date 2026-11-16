@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
 import { queryDb } from '@/utils/db';
+import { requireAdmin } from '@/utils/adminAuth';
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { id } = await params;
 
     const userRows = await queryDb(`

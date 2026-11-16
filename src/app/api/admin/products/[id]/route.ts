@@ -1,12 +1,16 @@
 import { NextResponse } from 'next/server';
 import { queryDb, getDbPool } from '@/utils/db';
 import { invalidateCache, invalidateCachePattern, CacheKeys } from '@/lib/cache';
+import { requireAdmin } from '@/utils/adminAuth';
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { id } = await params;
 
     const productRows = await queryDb(`
@@ -71,6 +75,9 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireAdmin(request);
+  if (!auth.authorized) return auth.response;
+
   const pool = getDbPool();
   const client = await pool.connect();
 
@@ -262,6 +269,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { id } = await params;
     const { searchParams } = new URL(request.url);
     const permanent = searchParams.get('permanent') === 'true' || searchParams.get('action') === 'delete';

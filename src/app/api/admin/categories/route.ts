@@ -2,9 +2,13 @@ import { NextResponse } from 'next/server';
 import { queryDb } from '@/utils/db';
 import { v4 as uuidv4 } from 'uuid';
 import { invalidateCachePattern } from '@/lib/cache';
+import { requireAdmin } from '@/utils/adminAuth';
 
 export async function GET(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { searchParams } = new URL(request.url);
     const department = searchParams.get('department'); // 'fashion' | 'numismatics'
 
@@ -37,6 +41,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const body = await request.json();
     const {
       name,
@@ -80,7 +87,7 @@ export async function POST(request: Request) {
     await queryDb(`
       INSERT INTO audit_logs (action, entity, entity_id, details)
       VALUES ('CREATE_CATEGORY', 'categories', $1, $2)
-    `, [id, JSON.stringify({ name, department, slug })]);
+    `, [id, JSON.stringify({ name, department, slug, admin_id: auth.user.id })]);
 
     // Invalidate categories and homepage caches
     await invalidateCachePattern('aadhya:cache:*:categories');

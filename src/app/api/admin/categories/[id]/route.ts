@@ -1,12 +1,16 @@
 import { NextResponse } from 'next/server';
 import { queryDb } from '@/utils/db';
 import { invalidateCachePattern } from '@/lib/cache';
+import { requireAdmin } from '@/utils/adminAuth';
 
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { id } = await params;
     const body = await request.json();
     const { name, description, image_url, sort_order, is_active } = body;
@@ -29,7 +33,7 @@ export async function PUT(
     await queryDb(`
       INSERT INTO audit_logs (action, entity, entity_id, details)
       VALUES ('UPDATE_CATEGORY', 'categories', $1, $2)
-    `, [id, JSON.stringify({ name, is_active })]);
+    `, [id, JSON.stringify({ name, is_active, admin_id: auth.user.id })]);
 
     // Invalidate Redis categories and homepage caches
     await invalidateCachePattern('aadhya:cache:*:categories');
@@ -47,6 +51,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
     const { id } = await params;
     
     // Check if any products are using this category
@@ -67,8 +74,8 @@ export async function DELETE(
     await queryDb(`DELETE FROM categories WHERE id = $1`, [id]);
     await queryDb(`
       INSERT INTO audit_logs (action, entity, entity_id, details)
-      VALUES ('DELETE_CATEGORY', 'categories', $1, '{"status": "deleted"}')
-    `, [id]);
+      VALUES ('DELETE_CATEGORY', 'categories', $1, $2)
+    `, [id, JSON.stringify({ status: 'deleted', admin_id: auth.user.id })]);
 
     // Invalidate Redis categories and homepage caches
     await invalidateCachePattern('aadhya:cache:*:categories*');

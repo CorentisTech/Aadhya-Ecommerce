@@ -1,43 +1,26 @@
 import { NextResponse } from 'next/server';
 import { queryDb } from '@/utils/db';
-import { createClient } from '@/utils/supabase/server';
+import { requireAdmin } from '@/utils/adminAuth';
 
 export async function GET(request: Request) {
   try {
-    // 1. Authenticate & retrieve admin profile
-    let adminProfile: { id?: string; name: string; email: string; role: string; avatar: string } = {
-      name: 'Prem Karnawat',
-      email: 'admin@aadhya.co',
-      role: 'Super Admin',
+    const auth = await requireAdmin(request);
+    if (!auth.authorized) return auth.response;
+
+    const user = auth.user;
+    const admins = await queryDb(
+      `SELECT id, full_name, role FROM administrators WHERE id = $1`,
+      [user.id]
+    );
+
+    const a = admins && admins.length > 0 ? admins[0] : null;
+    const adminProfile = {
+      id: user.id,
+      name: a?.full_name || user.user_metadata?.full_name || user.email?.split('@')[0] || 'Admin',
+      email: user.email || '',
+      role: (a?.role === 'super_admin' || auth.role === 'super_admin') ? 'Super Admin' : 'Admin',
       avatar: 'male'
     };
-
-    try {
-      const supabase = await createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-
-      if (user) {
-        const admins = await queryDb(
-          `SELECT id, full_name, role FROM administrators WHERE id = $1`,
-          [user.id]
-        );
-        if (admins && admins.length > 0) {
-          const a = admins[0];
-          adminProfile = {
-            id: a.id,
-            name: a.full_name || user.email?.split('@')[0] || 'Admin',
-            email: user.email || 'admin@aadhya.co',
-            role: a.role === 'super_admin' ? 'Super Admin' : 'Admin',
-            avatar: 'male'
-          };
-        } else {
-          adminProfile.email = user.email || adminProfile.email;
-          adminProfile.name = user.email?.split('@')[0] || adminProfile.name;
-        }
-      }
-    } catch (authErr) {
-      console.warn('Auth check skipped in dashboard:', authErr);
-    }
 
     // 2. Product Counts (Total, Fashion, Numismatics, Active, Low Stock, Out of Stock)
     let pStats: any = {};

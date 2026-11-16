@@ -1,10 +1,16 @@
 const fs = require('fs');
 const { Pool } = require('pg');
+require('dotenv').config({ path: '.env.local' });
+require('dotenv').config({ path: '.env' });
 
-const DEFAULT_DATABASE_URL = 'postgresql://postgres.scngfezqruhtgvyyuond:AadhyaDatabase%241001%23@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres';
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  console.error("Missing DATABASE_URL in environment or .env.local");
+  process.exit(1);
+}
 
 const pool = new Pool({
-  connectionString: DEFAULT_DATABASE_URL,
+  connectionString,
   ssl: { rejectUnauthorized: false }
 });
 
