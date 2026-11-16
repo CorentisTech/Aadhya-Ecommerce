@@ -301,7 +301,7 @@ test('All 21 admin API routes import requireAdmin or requireSuperAdmin', () => {
     return files;
   }
   const routeFiles = findRouteFiles(adminApiDir);
-  assert.strictEqual(routeFiles.length, 21, 'Must have 21 admin route.ts files');
+  assert.strictEqual(routeFiles.length, 22, 'Must have 22 admin route.ts files');
 
   for (const rf of routeFiles) {
     const code = fs.readFileSync(rf, 'utf8');
@@ -556,6 +556,73 @@ test('requireAdmin actively enforces verifyAdminMfaAssurance before granting acc
   const authCode = fs.readFileSync(path.join(__dirname, '../src/utils/adminAuth.ts'), 'utf8');
   assert.ok(authCode.includes('verifyAdminMfaAssurance(session.user, session.role'), 'Must call verifyAdminMfaAssurance');
   assert.ok(authCode.includes('mfaRequired: true'), 'Must return mfaRequired: true when assurance is insufficient');
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 19: DB-DIAGNOSTIC ENDPOINT SECURITY CONTROLS (PROD-VERIFICATION)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 19: DB-Diagnostic Endpoint Security Controls ---');
+
+test('db-diagnostic endpoint exists and requires super_admin authorization', () => {
+  const diagPath = path.join(__dirname, '../src/app/api/admin/db-diagnostic/route.ts');
+  assert.ok(fs.existsSync(diagPath), 'db-diagnostic route must exist');
+  const code = fs.readFileSync(diagPath, 'utf8');
+  assert.ok(code.includes('requireSuperAdmin'), 'Must require super_admin role');
+  assert.ok(code.includes('ENABLE_DB_DIAGNOSTIC'), 'Must require ENABLE_DB_DIAGNOSTIC env flag');
+});
+
+test('db-diagnostic returns 404 without ENABLE_DB_DIAGNOSTIC env flag (env-flag gate)', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/db-diagnostic/route.ts'), 'utf8');
+  assert.ok(
+    code.includes("process.env.ENABLE_DB_DIAGNOSTIC !== 'true'"),
+    'Must gate on ENABLE_DB_DIAGNOSTIC=true'
+  );
+  assert.ok(code.includes('status: 404'), 'Must return 404 when flag is absent');
+});
+
+test('db-diagnostic queries queryAppDb() for restricted pool identity', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/db-diagnostic/route.ts'), 'utf8');
+  assert.ok(code.includes('queryAppDb'), 'Must use queryAppDb for restricted pool test');
+  assert.ok(code.includes('current_user'), 'Must select current_user to verify identity');
+  assert.ok(code.includes('session_user'), 'Must select session_user');
+  assert.ok(code.includes('pg_backend_pid'), 'Must select pg_backend_pid for connection evidence');
+});
+
+test('db-diagnostic queries pg_roles to verify no SUPERUSER or BYPASSRLS on app user', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/db-diagnostic/route.ts'), 'utf8');
+  assert.ok(code.includes('pg_roles'), 'Must query pg_roles for privilege verification');
+  assert.ok(code.includes('rolsuper'), 'Must check rolsuper attribute');
+  assert.ok(code.includes('rolbypassrls'), 'Must check rolbypassrls attribute');
+});
+
+test('db-diagnostic never exposes connection strings or passwords in response', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/db-diagnostic/route.ts'), 'utf8');
+  // Must not output DATABASE_URL_APP value or any password
+  assert.ok(!code.includes('DATABASE_URL_APP}'), 'Must not include DATABASE_URL_APP value in response');
+  assert.ok(!code.includes('connectionString'), 'Must not expose connectionString in response');
+  assert.ok(code.includes('no-store'), 'Response must set Cache-Control: no-store');
+});
+
+test('db-diagnostic logs access as a security audit event', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/db-diagnostic/route.ts'), 'utf8');
+  assert.ok(code.includes('logSecurityEvent'), 'Must log access to audit trail');
+  assert.ok(code.includes('DB_DIAGNOSTIC_ACCESSED'), 'Must log DB_DIAGNOSTIC_ACCESSED event');
+});
+
+test('db-diagnostic blocks POST, PUT and DELETE methods (GET-only)', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/db-diagnostic/route.ts'), 'utf8');
+  assert.ok(code.includes("export async function POST"), 'Must export POST handler');
+  assert.ok(code.includes("export async function PUT"), 'Must export PUT handler');
+  assert.ok(code.includes("export async function DELETE"), 'Must export DELETE handler');
+  assert.ok(code.includes('Method Not Allowed'), 'Non-GET handlers must return 405');
+});
+
+test('db-diagnostic verdict distinguishes aadhya_app_user from postgres superuser', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/db-diagnostic/route.ts'), 'utf8');
+  assert.ok(code.includes("appUser !== 'postgres'"), 'Must detect postgres superuser connection as FAIL');
+  assert.ok(code.includes("isMemberOfAadhyaApp"), 'Must verify membership in aadhya_app role');
+  assert.ok(code.includes("PASS"), 'Must produce a PASS verdict for correct configuration');
+  assert.ok(code.includes("FAIL"), 'Must produce a FAIL verdict for incorrect configuration');
 });
 
 console.log('\n====================================================');

@@ -323,8 +323,9 @@ test('No DATABASE_URL value is hardcoded in source code', () => {
       if (item.isDirectory()) { scanDir(path.join(d, item.name)); continue; }
       if (!item.name.endsWith('.ts') && !item.name.endsWith('.tsx')) continue;
       const content = fs.readFileSync(path.join(d, item.name), 'utf8');
-      // Look for postgres:// or postgresql:// with a password inline
-      if (/postgresql?:\/\/[^:]+:[^@]{8,}@/.test(content)) {
+      // Look for postgresql:// with a real password (not a placeholder like <password>)
+      // The pattern requires that the password segment starts with a non-< character
+      if (/postgresql?:\/\/[^:]+:[^<@][^@]{6,}@/.test(content)) {
         found = true;
       }
     }
