@@ -39,17 +39,52 @@ export function verifyAdminMfaAssurance(
   const mfaEnrolled = verifiedFactors.length > 0;
 
   const currentLevel: MfaAssuranceLevel = sessionAal === 'aal2' ? 'aal2' : 'aal1';
-  const requiredLevel: MfaAssuranceLevel = enforceMfa && mfaEnrolled ? 'aal2' : 'aal1';
 
-  const compliant = currentLevel === requiredLevel || !enforceMfa || !mfaEnrolled;
+  // If mandatory MFA is enforced (super_admin or ENFORCE_ADMIN_MFA=true):
+  if (enforceMfa) {
+    if (!mfaEnrolled) {
+      return {
+        mfaEnrolled: false,
+        currentLevel,
+        requiredLevel: 'aal2',
+        compliant: false,
+        error: 'Multi-Factor Authentication enrollment required: Please enroll a TOTP authenticator application before accessing administrative controls.'
+      };
+    }
+
+    if (currentLevel !== 'aal2') {
+      return {
+        mfaEnrolled: true,
+        currentLevel,
+        requiredLevel: 'aal2',
+        compliant: false,
+        error: 'Multi-Factor Authentication required: Please verify your TOTP authenticator code.'
+      };
+    }
+
+    return {
+      mfaEnrolled: true,
+      currentLevel: 'aal2',
+      requiredLevel: 'aal2',
+      compliant: true
+    };
+  }
+
+  // If voluntary MFA is enrolled on account:
+  if (mfaEnrolled && currentLevel !== 'aal2') {
+    return {
+      mfaEnrolled: true,
+      currentLevel,
+      requiredLevel: 'aal2',
+      compliant: false,
+      error: 'Multi-Factor Authentication verification required.'
+    };
+  }
 
   return {
     mfaEnrolled,
     currentLevel,
-    requiredLevel,
-    compliant,
-    error: compliant
-      ? undefined
-      : 'Multi-Factor Authentication required: Please verify your TOTP authenticator code.'
+    requiredLevel: 'aal1',
+    compliant: true
   };
 }

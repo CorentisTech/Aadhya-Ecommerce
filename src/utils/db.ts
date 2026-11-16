@@ -26,9 +26,10 @@ export function getAppConnectionString(): string {
   if (appConn) {
     return appConn;
   }
-  if (process.env.REQUIRE_RESTRICTED_APP_DB === 'true') {
-    throw new Error('DATABASE_URL_APP is strictly required for application queries in this environment.');
+  if (process.env.REQUIRE_RESTRICTED_APP_DB === 'true' || process.env.STRICT_DB_ROLE === 'true') {
+    throw new Error('[CRITICAL_SECURITY_CONFIG] DATABASE_URL_APP is strictly required for application queries in this environment.');
   }
+  console.warn('[SECURITY_AUDIT_WARNING] DATABASE_URL_APP is not set. Executing query via primary connection. Configure DATABASE_URL_APP to enforce role isolation.');
   const rootConn = process.env.DATABASE_URL?.trim();
   if (!rootConn) {
     throw new Error('Neither DATABASE_URL_APP nor DATABASE_URL is set in your server environment.');
