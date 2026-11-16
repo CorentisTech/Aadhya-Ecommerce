@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { requireAdmin } from '@/utils/adminAuth';
+import { logSecurityEvent } from '@/utils/auditLogger';
 
 export const dynamic = 'force-dynamic';
 
@@ -144,6 +145,13 @@ export async function POST(request: Request) {
     // Magic bytes verification (guards against spoofed Content-Type)
     const magicCheck = validateMagicBytes(buffer);
     if (!magicCheck.valid) {
+      await logSecurityEvent({
+        actorId: auth.user?.id,
+        actorName: auth.user?.email,
+        action: 'UPLOAD_REJECTED_MAGIC_BYTES',
+        entity: 'media_storage',
+        details: { fileName: file.name, reportedType: file.type, fileSize: file.size }
+      });
       return NextResponse.json({ 
         success: false, 
         error: 'File signature verification failed: file content does not match legitimate image format.' 
@@ -152,6 +160,13 @@ export async function POST(request: Request) {
 
     // Anti-polyglot check
     if (containsMaliciousPayload(buffer)) {
+      await logSecurityEvent({
+        actorId: auth.user?.id,
+        actorName: auth.user?.email,
+        action: 'UPLOAD_BLOCKED_MALICIOUS_PAYLOAD',
+        entity: 'media_storage',
+        details: { fileName: file.name, reportedType: file.type, fileSize: file.size }
+      });
       return NextResponse.json({ 
         success: false, 
         error: 'Security rejection: Potential script payload detected within uploaded file.' 

@@ -7,6 +7,7 @@
 
 import { NextResponse } from 'next/server';
 import { validateAdminSession, hasPermission } from '@/utils/sessionValidation';
+import { logSecurityEvent } from '@/utils/auditLogger';
 
 export type AdminAuthResult =
   | { authorized: true; user: any; role: string; permissions?: any }
@@ -32,6 +33,13 @@ export async function requireAdmin(request: Request, resource?: string): Promise
   if (resource) {
     const isAllowed = hasPermission(session.role, resource);
     if (!isAllowed) {
+      logSecurityEvent({
+        actorId: session.user?.id,
+        actorName: session.user?.email,
+        action: 'PERMISSION_DENIED',
+        entity: resource,
+        details: { attemptedRole: session.role, requiredResource: resource }
+      }).catch(() => {});
       return {
         authorized: false,
         response: NextResponse.json(
@@ -61,6 +69,13 @@ export async function requireSuperAdmin(request: Request): Promise<AdminAuthResu
   if (!result.authorized) return result;
 
   if (result.role !== 'super_admin') {
+    logSecurityEvent({
+      actorId: result.user?.id,
+      actorName: result.user?.email,
+      action: 'SUPER_ADMIN_ACCESS_BLOCKED',
+      entity: 'admin_management',
+      details: { attemptedRole: result.role }
+    }).catch(() => {});
     return {
       authorized: false,
       response: NextResponse.json(
