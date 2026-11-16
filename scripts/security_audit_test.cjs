@@ -517,6 +517,47 @@ test('validateAdminSession rejects deactivated accounts immediately with 403', (
   assert.ok(sessCode.includes('Administrator account has been deactivated'), 'Must return deactivated account message');
 });
 
+// -----------------------------------------------------------------------------
+// SUITE 16: STRICT DISTRIBUTED LOCKING & SERVERLESS RESILIENCE (BATCH 6)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 16: Strict Distributed Locking & Serverless Resilience ---');
+
+test('acquireLock supports strictDistributed parameter to prevent multi-instance concurrency bypass', () => {
+  const cacheCode = fs.readFileSync(path.join(__dirname, '../src/lib/cache.ts'), 'utf8');
+  assert.ok(cacheCode.includes('strictDistributed'), 'acquireLock must accept strictDistributed parameter');
+  assert.ok(cacheCode.includes('if (strictDistributed || process.env.STRICT_CHECKOUT_LOCK === \'true\')'), 'Must fail safely when strict distributed lock cannot be guaranteed');
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 17: DATABASE-LEVEL ORDER IDEMPOTENCY (BATCH 6)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 17: Database-Level Order Idempotency ---');
+
+test('Order idempotency migration defines unique index on (user_id, idempotency_key)', () => {
+  const migPath = path.join(__dirname, '../supabase/migrations/20261116000004_order_idempotency.sql');
+  assert.ok(fs.existsSync(migPath), 'Order idempotency migration must exist');
+  const content = fs.readFileSync(migPath, 'utf8');
+  assert.ok(content.includes('idx_orders_user_idempotency'), 'Must define idx_orders_user_idempotency unique index');
+  assert.ok(content.includes('UNIQUE INDEX IF NOT EXISTS'), 'Must enforce unique index');
+});
+
+test('Orders route handles idempotent replays and catches 23505 unique violations', () => {
+  const orderCode = fs.readFileSync(path.join(__dirname, '../src/app/api/orders/route.ts'), 'utf8');
+  assert.ok(orderCode.includes('isIdempotentReplay: true'), 'Must return existing order for idempotent replays');
+  assert.ok(orderCode.includes("insertErr?.code === '23505'"), 'Must handle Postgres unique violation 23505');
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 18: ACTIVE ADMIN MFA ENFORCEMENT (BATCH 6)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 18: Active Admin MFA Enforcement ---');
+
+test('requireAdmin actively enforces verifyAdminMfaAssurance before granting access', () => {
+  const authCode = fs.readFileSync(path.join(__dirname, '../src/utils/adminAuth.ts'), 'utf8');
+  assert.ok(authCode.includes('verifyAdminMfaAssurance(session.user, session.role'), 'Must call verifyAdminMfaAssurance');
+  assert.ok(authCode.includes('mfaRequired: true'), 'Must return mfaRequired: true when assurance is insufficient');
+});
+
 console.log('\n====================================================');
 console.log(`  TEST RESULTS: ${passedTests} / ${totalTests} TESTS PASSED`);
 console.log('====================================================\n');

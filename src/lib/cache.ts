@@ -187,9 +187,13 @@ export async function invalidateCachePattern(pattern: string): Promise<void> {
 /**
  * Distributed Checkout Lock:
  * Prevents duplicate orders and concurrent checkout race conditions.
- * Returns true if lock was acquired, false if already locked by another request.
+ * Returns true if lock was acquired, false if already locked by another request or if distributed locking is unavailable.
  */
-export async function acquireLock(key: string, ttlSeconds: number = CACHE_TTL.CHECKOUT_LOCK): Promise<boolean> {
+export async function acquireLock(
+  key: string, 
+  ttlSeconds: number = CACHE_TTL.CHECKOUT_LOCK,
+  strictDistributed: boolean = false
+): Promise<boolean> {
   const now = Date.now();
   const existingMemoryLock = memoryLocks.get(key);
   if (existingMemoryLock && existingMemoryLock > now) {
@@ -204,7 +208,13 @@ export async function acquireLock(key: string, ttlSeconds: number = CACHE_TTL.CH
     }
     return false;
   } catch (error) {
-    // If Redis is offline, memory lock ensures protection per instance
+    console.warn(`[DISTRIBUTED_LOCK_WARNING] Redis lock failed for key ${key}:`, (error as any)?.message || error);
+    // In strict distributed mode (e.g. financial checkout operations), fail safely:
+    // Do NOT pretend an in-memory lock is cluster-wide across serverless instances.
+    if (strictDistributed || process.env.STRICT_CHECKOUT_LOCK === 'true') {
+      return false;
+    }
+    // Single-instance fallback for local dev environments
     memoryLocks.set(key, now + ttlSeconds * 1000);
     return true;
   }

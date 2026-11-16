@@ -8,6 +8,7 @@
 import { NextResponse } from 'next/server';
 import { validateAdminSession, hasPermission } from '@/utils/sessionValidation';
 import { logSecurityEvent } from '@/utils/auditLogger';
+import { verifyAdminMfaAssurance } from '@/utils/mfa';
 
 export type AdminAuthResult =
   | { authorized: true; user: any; role: string; permissions?: any }
@@ -48,6 +49,26 @@ export async function requireAdmin(request: Request, resource?: string): Promise
         ),
       };
     }
+  }
+
+  // Check Multi-Factor Authentication (MFA) Assurance Level
+  const sessionAal = (session as any).aal || (session.user as any)?.app_metadata?.aal || request.headers.get('x-mfa-aal') || undefined;
+  const mfaResult = verifyAdminMfaAssurance(session.user, session.role, sessionAal);
+  if (!mfaResult.compliant) {
+    logSecurityEvent({
+      actorId: session.user?.id,
+      actorName: session.user?.email,
+      action: 'MFA_CHALLENGE_REQUIRED',
+      entity: resource || 'admin_portal',
+      details: { role: session.role, currentLevel: mfaResult.currentLevel, requiredLevel: mfaResult.requiredLevel }
+    }).catch(() => {});
+    return {
+      authorized: false,
+      response: NextResponse.json(
+        { success: false, error: mfaResult.error, mfaRequired: true },
+        { status: 403 }
+      ),
+    };
   }
 
   return { authorized: true, user: session.user, role: session.role };

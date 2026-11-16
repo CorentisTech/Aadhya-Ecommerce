@@ -79,9 +79,9 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { items, shipping_address, payment_method, idempotency_key, cartId } = body;
 
-    // CHECKOUT CONCURRENCY PROTECTION: Distributed Lock (TTL 45s)
+    // CHECKOUT CONCURRENCY PROTECTION: Distributed Lock (TTL 45s, strict distributed mode)
     const lockKey = CacheKeys.checkoutLock(user.id, cartId || idempotency_key || 'active');
-    const lockAcquired = await acquireLock(lockKey, 45);
+    const lockAcquired = await acquireLock(lockKey, 45, true);
 
     if (!lockAcquired) {
       return NextResponse.json({
@@ -91,6 +91,31 @@ export async function POST(request: Request) {
     }
 
     try {
+      // IDEMPOTENCY CHECK: Return existing order if identical request is replayed
+      if (idempotency_key) {
+        try {
+          const existingOrder = await queryAppDb(
+            `SELECT id, order_number, status, payment_status, total_amount 
+             FROM orders 
+             WHERE user_id = $1 AND idempotency_key = $2 
+             LIMIT 1`,
+            [user.id, String(idempotency_key).trim().slice(0, 100)]
+          );
+          if (existingOrder && existingOrder.length > 0) {
+            return NextResponse.json({
+              success: true,
+              orderId: existingOrder[0].id,
+              orderNumber: existingOrder[0].order_number,
+              status: existingOrder[0].status,
+              payment_status: existingOrder[0].payment_status,
+              total_amount: existingOrder[0].total_amount,
+              isIdempotentReplay: true
+            });
+          }
+        } catch (e: any) {
+          // Column idempotency_key pending migration in some environments
+        }
+      }
       // SERVER-SIDE VALIDATION: Items
       if (!items || !Array.isArray(items) || items.length === 0) {
         return NextResponse.json({ success: false, error: 'Cart is empty.' }, { status: 400 });
@@ -217,27 +242,72 @@ export async function POST(request: Request) {
       const orderStatus = isCOD ? 'CONFIRMED' : 'PENDING';
       const paymentStatus = 'PENDING'; // MOCK ISOLATION: Requires verified gateway webhook before becoming 'PAID'
       
-      // Authoritative order insertion in Supabase / Postgres
-      const orderRows = await queryAppDb(`
-        INSERT INTO orders (
-          order_number, user_id, status, subtotal, shipping_cost, discount_amount, promo_code, total_amount, 
-          payment_method, payment_status, shipping_address_id
-        ) VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
-        ) RETURNING id, order_number, status, payment_status, total_amount
-      `, [
-        orderNumber, 
-        userId, 
-        orderStatus,
-        serverSubtotal, 
-        shippingCost, 
-        discountAmount,
-        appliedOfferCode,
-        serverTotal, 
-        paymentMethod,
-        paymentStatus,
-        shippingAddressId
-      ]);
+      // Authoritative order insertion in Supabase / Postgres with idempotency protection
+      let orderRows: any[] = [];
+      const cleanIdempotencyKey = idempotency_key ? String(idempotency_key).trim().slice(0, 100) : null;
+
+      try {
+        orderRows = await queryAppDb(`
+          INSERT INTO orders (
+            order_number, user_id, status, subtotal, shipping_cost, discount_amount, promo_code, total_amount, 
+            payment_method, payment_status, shipping_address_id, idempotency_key
+          ) VALUES (
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
+          ) RETURNING id, order_number, status, payment_status, total_amount
+        `, [
+          orderNumber, 
+          userId, 
+          orderStatus,
+          serverSubtotal, 
+          shippingCost, 
+          discountAmount,
+          appliedOfferCode,
+          serverTotal, 
+          paymentMethod,
+          paymentStatus,
+          shippingAddressId,
+          cleanIdempotencyKey
+        ]);
+      } catch (insertErr: any) {
+        // Handle unique constraint violation on (user_id, idempotency_key)
+        if (insertErr?.code === '23505' && cleanIdempotencyKey) {
+          const replayRows = await queryAppDb(
+            `SELECT id, order_number, status, payment_status, total_amount 
+             FROM orders 
+             WHERE user_id = $1 AND idempotency_key = $2 
+             LIMIT 1`,
+            [userId, cleanIdempotencyKey]
+          );
+          if (replayRows && replayRows.length > 0) {
+            return NextResponse.json({
+              success: true,
+              orderId: replayRows[0].id,
+              orderNumber: replayRows[0].order_number,
+              status: replayRows[0].status,
+              payment_status: replayRows[0].payment_status,
+              total_amount: replayRows[0].total_amount,
+              isIdempotentReplay: true
+            });
+          }
+        }
+
+        // If idempotency_key column has not yet been applied via migration 4 in active DB, fall back gracefully
+        if (insertErr?.message?.includes('idempotency_key')) {
+          orderRows = await queryAppDb(`
+            INSERT INTO orders (
+              order_number, user_id, status, subtotal, shipping_cost, discount_amount, promo_code, total_amount, 
+              payment_method, payment_status, shipping_address_id
+            ) VALUES (
+              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+            ) RETURNING id, order_number, status, payment_status, total_amount
+          `, [
+            orderNumber, userId, orderStatus, serverSubtotal, shippingCost, discountAmount,
+            appliedOfferCode, serverTotal, paymentMethod, paymentStatus, shippingAddressId
+          ]);
+        } else {
+          throw insertErr;
+        }
+      }
 
       const newOrder = orderRows[0];
 
