@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { queryDb } from '@/utils/db';
+import { queryAppDb } from '@/utils/db';
 import { createClient } from '@/utils/supabase/server';
 import { redis } from '@/lib/redis';
 
@@ -70,7 +70,7 @@ export async function GET(request: Request) {
       LIMIT 1
     `;
 
-    const rows = await queryDb(query, [orderNo]);
+    const rows = await queryAppDb(query, [orderNo]);
 
     if (!rows || rows.length === 0) {
       return NextResponse.json({ success: false, error: 'Order not found. Please verify the order number.' }, { status: 404 });
@@ -87,7 +87,7 @@ export async function GET(request: Request) {
     // Timeline queries
     let timeline: any[] = [];
     try {
-      const historyRows = await queryDb(
+      const historyRows = await queryAppDb(
         `SELECT id, status, note, created_at 
          FROM order_status_history 
          WHERE order_id = $1 

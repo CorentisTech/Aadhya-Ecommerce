@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { queryDb } from '@/utils/db';
+import { queryAppDb } from '@/utils/db';
 import { validateUserSession } from '@/utils/sessionValidation';
 
 export async function GET(request: Request) {
@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     const user = session.user;
 
     // Check if profile exists, if not create default
-    let profileRows = await queryDb(
+    let profileRows = await queryAppDb(
       `SELECT id, first_name, last_name, phone, avatar, role, created_at, updated_at 
        FROM profiles WHERE id = $1`,
       [user.id]
@@ -20,13 +20,13 @@ export async function GET(request: Request) {
     if (profileRows.length === 0) {
       const defaultFirstName = user.user_metadata?.first_name || user.email?.split('@')[0] || 'Aadhya';
       const defaultLastName = user.user_metadata?.last_name || 'Member';
-      await queryDb(
+      await queryAppDb(
         `INSERT INTO profiles (id, first_name, last_name, role)
          VALUES ($1, $2, $3, 'customer')
          ON CONFLICT (id) DO NOTHING`,
         [user.id, defaultFirstName, defaultLastName]
       );
-      profileRows = await queryDb(
+      profileRows = await queryAppDb(
         `SELECT id, first_name, last_name, phone, avatar, role, created_at, updated_at 
          FROM profiles WHERE id = $1`,
         [user.id]
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     }
 
     // Get default address if exists
-    const addressRows = await queryDb(
+    const addressRows = await queryAppDb(
       `SELECT id, full_name, email, street_name, address_line1, landmark, city, state, zip_code, country, alt_phone, is_default
        FROM addresses WHERE user_id = $1 ORDER BY is_default DESC, created_at DESC LIMIT 1`,
       [user.id]
@@ -91,7 +91,7 @@ export async function PUT(request: Request) {
     } = body;
 
     // Update profiles table
-    await queryDb(
+    await queryAppDb(
       `INSERT INTO profiles (id, first_name, last_name, phone, avatar, updated_at)
        VALUES ($1, $2, $3, $4, $5, NOW())
        ON CONFLICT (id) 
@@ -112,13 +112,13 @@ export async function PUT(request: Request) {
 
     // If address info was provided, update or insert in addresses table
     if (streetName !== undefined || city !== undefined || state !== undefined || zip !== undefined) {
-      const existingAddress = await queryDb(
+      const existingAddress = await queryAppDb(
         `SELECT id FROM addresses WHERE user_id = $1 ORDER BY is_default DESC, created_at DESC LIMIT 1`,
         [user.id]
       );
 
       if (existingAddress.length > 0) {
-        await queryDb(
+        await queryAppDb(
           `UPDATE addresses SET
              street_name = COALESCE($2, street_name),
              landmark = COALESCE($3, landmark),
@@ -139,7 +139,7 @@ export async function PUT(request: Request) {
           ]
         );
       } else {
-        await queryDb(
+        await queryAppDb(
           `INSERT INTO addresses (user_id, street_name, landmark, city, state, zip_code, alt_phone, is_default)
            VALUES ($1, $2, $3, $4, $5, $6, $7, true)`,
           [

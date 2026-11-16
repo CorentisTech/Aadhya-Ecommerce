@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { queryDb } from '@/utils/db';
+import { queryAppDb } from '@/utils/db';
 import { validateUserSession } from '@/utils/sessionValidation';
 import { acquireLock, releaseLock, invalidateCache, CacheKeys } from '@/lib/cache';
 import { publishJob } from '@/lib/queue';
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     }
     const user = session.user;
 
-    const orders = await queryDb(
+    const orders = await queryAppDb(
       `SELECT 
         o.id,
         o.order_number,
@@ -125,7 +125,7 @@ export async function POST(request: Request) {
           return NextResponse.json({ success: false, error: 'Invalid item in cart.' }, { status: 400 });
         }
         // Fetch authoritative price from DB (column is base_price)
-        const productRows = await queryDb('SELECT base_price, is_active FROM products WHERE id = $1', [item.product.id]);
+        const productRows = await queryAppDb('SELECT base_price, is_active FROM products WHERE id = $1', [item.product.id]);
         if (!productRows || productRows.length === 0 || !productRows[0].is_active) {
           return NextResponse.json({ success: false, error: `Product not available: ${item.product.id}` }, { status: 400 });
         }
@@ -140,7 +140,7 @@ export async function POST(request: Request) {
       const offerCode = body.offer_code || body.promo_code;
       if (offerCode) {
         const cleanCode = String(offerCode).trim().toUpperCase();
-        const offerRows = await queryDb(
+        const offerRows = await queryAppDb(
           `SELECT * FROM offers WHERE UPPER(code) = $1 AND is_active = true AND (end_date IS NULL OR end_date > NOW())`,
           [cleanCode]
         );
@@ -161,7 +161,7 @@ export async function POST(request: Request) {
       const serverTotal = Math.max(0, serverSubtotal + shippingCost - discountAmount);
 
       // Ensure customer profile exists to satisfy foreign key constraint
-      await queryDb(`
+      await queryAppDb(`
         INSERT INTO profiles (id, first_name, last_name, phone, role, created_at, updated_at)
         VALUES ($1, $2, $3, $4, 'customer', NOW(), NOW())
         ON CONFLICT (id) DO UPDATE SET
@@ -177,10 +177,10 @@ export async function POST(request: Request) {
       ]);
 
       // Unset previous default addresses for this user so latest address is primary
-      await queryDb(`UPDATE addresses SET is_default = false WHERE user_id = $1`, [user.id]);
+      await queryAppDb(`UPDATE addresses SET is_default = false WHERE user_id = $1`, [user.id]);
 
       // Create or link shipping address record
-      const addressRows = await queryDb(`
+      const addressRows = await queryAppDb(`
         INSERT INTO addresses (
           id, user_id, full_name, email, street_name, address_line1, landmark, city, state, zip_code, country, alt_phone, is_default
         ) VALUES (
@@ -218,7 +218,7 @@ export async function POST(request: Request) {
       const paymentStatus = 'PENDING'; // MOCK ISOLATION: Requires verified gateway webhook before becoming 'PAID'
       
       // Authoritative order insertion in Supabase / Postgres
-      const orderRows = await queryDb(`
+      const orderRows = await queryAppDb(`
         INSERT INTO orders (
           order_number, user_id, status, subtotal, shipping_cost, discount_amount, promo_code, total_amount, 
           payment_method, payment_status, shipping_address_id
@@ -244,9 +244,9 @@ export async function POST(request: Request) {
       // Insert items with verified base_price
       if (items && items.length > 0) {
         for (const item of items) {
-          const priceRows = await queryDb('SELECT base_price FROM products WHERE id = $1', [item.product.id]);
+          const priceRows = await queryAppDb('SELECT base_price FROM products WHERE id = $1', [item.product.id]);
           const verifiedPrice = priceRows && priceRows.length > 0 ? Number(priceRows[0].base_price) : 0;
-          await queryDb(`
+          await queryAppDb(`
             INSERT INTO order_items (order_id, product_id, quantity, unit_price, selected_size, selected_color)
             VALUES ($1, $2, $3, $4, $5, $6)
           `, [

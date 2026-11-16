@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { queryDb } from '@/utils/db';
+import { queryAppDb } from '@/utils/db';
 import { getOrSetCache, CacheKeys, CACHE_TTL } from '@/lib/cache';
 
 export async function GET() {
@@ -7,7 +7,7 @@ export async function GET() {
     const settings = await getOrSetCache(
       CacheKeys.cms('global'),
       async () => {
-        const rows = await queryDb(`SELECT * FROM website_settings WHERE id = 'fashion' OR id = 'default' ORDER BY CASE WHEN id = 'fashion' THEN 1 ELSE 2 END LIMIT 1`);
+        const rows = await queryAppDb(`SELECT * FROM website_settings WHERE id = 'fashion' OR id = 'default' ORDER BY CASE WHEN id = 'fashion' THEN 1 ELSE 2 END LIMIT 1`);
         if (!rows || rows.length === 0) {
           return {
             brand_name: 'AADHYA',

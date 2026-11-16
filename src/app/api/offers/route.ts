@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { queryDb } from '@/utils/db';
+import { queryAppDb } from '@/utils/db';
 import { getOrSetCache, CacheKeys, CACHE_TTL } from '@/lib/cache';
 
 export async function GET(request: Request) {
@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     // If specific code requested, validate it directly against database
     if (code) {
       const cleanCode = code.trim().toUpperCase();
-      const offerRows = await queryDb(
+      const offerRows = await queryAppDb(
         `SELECT id, title, code, discount_percentage, discount_amount, department, end_date, is_active
          FROM offers
          WHERE UPPER(code) = $1
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
     const offers = await getOrSetCache(
       cacheKey,
       async () => {
-        return await queryDb(
+        return await queryAppDb(
           `SELECT id, title, code, discount_percentage, discount_amount, department, end_date, is_active
            FROM offers
            WHERE is_active = true

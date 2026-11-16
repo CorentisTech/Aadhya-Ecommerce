@@ -3,6 +3,16 @@ import { Pool } from 'pg';
 let pool: Pool | null = null;
 let appPool: Pool | null = null;
 
+function getSslConfig() {
+  if (process.env.DB_SSL_CA) {
+    return { ca: process.env.DB_SSL_CA, rejectUnauthorized: true };
+  }
+  if (process.env.DB_SSL_REJECT_UNAUTHORIZED === 'true') {
+    return { rejectUnauthorized: true };
+  }
+  return { rejectUnauthorized: false };
+}
+
 export function getCleanConnectionString(): string {
   const conn = process.env.DATABASE_URL?.trim();
   if (!conn) {
@@ -12,11 +22,18 @@ export function getCleanConnectionString(): string {
 }
 
 export function getAppConnectionString(): string {
-  const conn = process.env.DATABASE_URL_APP?.trim() || process.env.DATABASE_URL?.trim();
-  if (!conn) {
+  const appConn = process.env.DATABASE_URL_APP?.trim();
+  if (appConn) {
+    return appConn;
+  }
+  if (process.env.REQUIRE_RESTRICTED_APP_DB === 'true') {
+    throw new Error('DATABASE_URL_APP is strictly required for application queries in this environment.');
+  }
+  const rootConn = process.env.DATABASE_URL?.trim();
+  if (!rootConn) {
     throw new Error('Neither DATABASE_URL_APP nor DATABASE_URL is set in your server environment.');
   }
-  return conn;
+  return rootConn;
 }
 
 export function getDbPool(): Pool {
@@ -24,9 +41,7 @@ export function getDbPool(): Pool {
     const connectionString = getCleanConnectionString();
     pool = new Pool({
       connectionString,
-      ssl: {
-        rejectUnauthorized: false,
-      },
+      ssl: getSslConfig(),
       max: 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 7000,
@@ -44,9 +59,7 @@ export function getAppPool(): Pool {
     const connectionString = getAppConnectionString();
     appPool = new Pool({
       connectionString,
-      ssl: {
-        rejectUnauthorized: false,
-      },
+      ssl: getSslConfig(),
       max: 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 7000,
@@ -75,7 +88,7 @@ export async function queryDb<T = any>(text: string, params?: any[]): Promise<T[
       const connectionString = getCleanConnectionString();
       const retryPool = new Pool({
         connectionString,
-        ssl: { rejectUnauthorized: false },
+        ssl: getSslConfig(),
         connectionTimeoutMillis: 7000,
       });
       pool = retryPool;
@@ -105,7 +118,7 @@ export async function queryAppDb<T = any>(text: string, params?: any[]): Promise
       const connectionString = getAppConnectionString();
       const retryPool = new Pool({
         connectionString,
-        ssl: { rejectUnauthorized: false },
+        ssl: getSslConfig(),
         connectionTimeoutMillis: 7000,
       });
       appPool = retryPool;

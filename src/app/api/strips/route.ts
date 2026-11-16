@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { queryDb } from '@/utils/db';
+import { queryAppDb } from '@/utils/db';
 import { getOrSetCache, CacheKeys, CACHE_TTL } from '@/lib/cache';
 
 export async function GET(request: Request) {
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
         }
 
         query += ` ORDER BY sort_order ASC`;
-        return await queryDb(query, params);
+        return await queryAppDb(query, params);
       },
       CACHE_TTL.STRIPS
     );

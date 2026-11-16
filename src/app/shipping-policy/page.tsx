@@ -1,4 +1,4 @@
-import { queryDb } from '@/utils/db';
+import { queryAppDb } from '@/utils/db';
 import { PolicyPage } from '@/components/ui/PolicyPage';
 
 // Opt out of static rendering so changes in admin CMS update immediately
@@ -10,7 +10,7 @@ export default async function ShippingPolicyPage({ searchParams }: { searchParam
   const siteId = params?.site === 'coins' ? 'coins' : 'fashion';
 
   try {
-    const rows = await queryDb('SELECT shipping_policy FROM website_settings WHERE id = $1', [siteId]);
+    const rows = await queryAppDb('SELECT shipping_policy FROM website_settings WHERE id = $1', [siteId]);
     content = rows && rows.length > 0 ? rows[0].shipping_policy : '';
   } catch (error) {
     console.error('Failed to load Shipping Policy:', error);

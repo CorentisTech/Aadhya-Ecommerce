@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
-import { queryDb } from '@/utils/db';
+import { queryAppDb } from '@/utils/db';
 import { invalidateCachePattern, setCache, CACHE_TTL } from '@/lib/cache';
 
 export async function POST(request: Request) {
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     const sessionVersion = Math.random().toString(36).substring(2, 15);
 
     // 1. Authoritative Postgres update (revokes all other devices and sets this active)
-    await queryDb(
+    await queryAppDb(
       'SELECT handle_new_device_login($1, $2, $3)',
       [user.id, cleanDeviceId, sessionVersion]
     );

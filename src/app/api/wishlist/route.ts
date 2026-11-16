@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { queryDb } from '@/utils/db';
+import { queryAppDb } from '@/utils/db';
 import { validateUserSession } from '@/utils/sessionValidation';
 
 function getHeaderOrParamDeviceId(request: Request, bodyDeviceId?: string): string {
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
     const deviceId = getHeaderOrParamDeviceId(request);
 
     // Query device-scoped wishlist with full product details
-    const rows = await queryDb(
+    const rows = await queryAppDb(
       `SELECT 
         w.id AS wishlist_item_id,
         w.product_id,
@@ -81,13 +81,13 @@ export async function POST(request: Request) {
     }
 
     // Ensure product exists
-    const prod = await queryDb(`SELECT id FROM products WHERE id = $1`, [productId]);
+    const prod = await queryAppDb(`SELECT id FROM products WHERE id = $1`, [productId]);
     if (prod.length === 0) {
       return NextResponse.json({ error: 'Product not found.' }, { status: 404 });
     }
 
     // Ensure device is registered to this user
-    await queryDb(
+    await queryAppDb(
       `INSERT INTO user_devices (user_id, device_id, device_name, last_active)
        VALUES ($1, $2, 'Web Device', NOW())
        ON CONFLICT (user_id, device_id) DO UPDATE SET last_active = NOW()`,
@@ -95,7 +95,7 @@ export async function POST(request: Request) {
     );
 
     // Insert into wishlists scoped strictly to (user_id, device_id)
-    await queryDb(
+    await queryAppDb(
       `INSERT INTO wishlists (user_id, device_id, product_id, variant_id, created_at)
        VALUES ($1, $2, $3, $4, NOW())
        ON CONFLICT (user_id, device_id, product_id, variant_id) DO NOTHING`,
@@ -125,7 +125,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Product ID is required.' }, { status: 400 });
     }
 
-    await queryDb(
+    await queryAppDb(
       `DELETE FROM wishlists 
        WHERE user_id = $1 AND device_id = $2 AND product_id = $3`,
       [user.id, deviceId, productId]

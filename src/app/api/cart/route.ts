@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { queryDb } from '@/utils/db';
+import { queryAppDb } from '@/utils/db';
 import { validateUserSession } from '@/utils/sessionValidation';
 import { getCache, setCache, invalidateCache, CacheKeys, CACHE_TTL } from '@/lib/cache';
 
@@ -15,7 +15,7 @@ function getHeaderOrParamDeviceId(request: Request, bodyDeviceId?: string): stri
 
 async function getOrCreateDeviceCart(userId: string, deviceId: string): Promise<string> {
   // Register or update device
-  await queryDb(
+  await queryAppDb(
     `INSERT INTO user_devices (user_id, device_id, device_name, last_active)
      VALUES ($1, $2, 'Web Device', NOW())
      ON CONFLICT (user_id, device_id) DO UPDATE SET last_active = NOW()`,
@@ -23,7 +23,7 @@ async function getOrCreateDeviceCart(userId: string, deviceId: string): Promise<
   );
 
   // Check existing cart
-  const rows = await queryDb(
+  const rows = await queryAppDb(
     `SELECT id FROM carts WHERE user_id = $1 AND device_id = $2`,
     [userId, deviceId]
   );
@@ -33,7 +33,7 @@ async function getOrCreateDeviceCart(userId: string, deviceId: string): Promise<
   }
 
   // Create new cart for user + device
-  const newCart = await queryDb(
+  const newCart = await queryAppDb(
     `INSERT INTO carts (user_id, device_id, created_at, updated_at)
      VALUES ($1, $2, NOW(), NOW())
      RETURNING id`,
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
     const cartId = await getOrCreateDeviceCart(user.id, deviceId);
 
     // Fetch items with validated product details
-    const items = await queryDb(
+    const items = await queryAppDb(
       `SELECT 
         ci.id AS cart_item_id,
         ci.cart_id,
@@ -148,7 +148,7 @@ export async function POST(request: Request) {
     const qty = Math.max(1, parseInt(quantity, 10));
 
     // Backend verification of product & stock
-    const prods = await queryDb(
+    const prods = await queryAppDb(
       `SELECT id, is_active FROM products WHERE id = $1`,
       [productId]
     );
@@ -160,7 +160,7 @@ export async function POST(request: Request) {
     const cartId = await getOrCreateDeviceCart(user.id, deviceId);
 
     // Check if matching item already exists in this cart
-    const existing = await queryDb(
+    const existing = await queryAppDb(
       `SELECT id, quantity FROM cart_items 
        WHERE cart_id = $1 
          AND product_id = $2 
@@ -171,14 +171,14 @@ export async function POST(request: Request) {
     );
 
     if (existing.length > 0) {
-      await queryDb(
+      await queryAppDb(
         `UPDATE cart_items 
          SET quantity = quantity + $1, updated_at = NOW() 
          WHERE id = $2`,
         [qty, existing[0].id]
       );
     } else {
-      await queryDb(
+      await queryAppDb(
         `INSERT INTO cart_items (cart_id, product_id, variant_id, quantity, selected_size, selected_color, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())`,
         [cartId, productId, variantId || null, qty, size || null, color || null]
@@ -212,19 +212,19 @@ export async function PUT(request: Request) {
 
     if (cartItemId) {
       if (newQty <= 0) {
-        await queryDb(
+        await queryAppDb(
           `DELETE FROM cart_items WHERE id = $1 AND cart_id = $2`,
           [cartItemId, cartId]
         );
       } else {
-        await queryDb(
+        await queryAppDb(
           `UPDATE cart_items SET quantity = $1, updated_at = NOW() WHERE id = $2 AND cart_id = $3`,
           [newQty, cartItemId, cartId]
         );
       }
     } else if (productId) {
       if (newQty <= 0) {
-        await queryDb(
+        await queryAppDb(
           `DELETE FROM cart_items 
            WHERE cart_id = $1 
              AND product_id = $2 
@@ -233,7 +233,7 @@ export async function PUT(request: Request) {
           [cartId, productId, size || null, color || null]
         );
       } else {
-        await queryDb(
+        await queryAppDb(
           `UPDATE cart_items 
            SET quantity = $1, updated_at = NOW() 
            WHERE cart_id = $2 
@@ -276,13 +276,13 @@ export async function DELETE(request: Request) {
     const cartId = await getOrCreateDeviceCart(user.id, deviceId);
 
     if (clearAll) {
-      await queryDb(`DELETE FROM cart_items WHERE cart_id = $1`, [cartId]);
+      await queryAppDb(`DELETE FROM cart_items WHERE cart_id = $1`, [cartId]);
       await invalidateCache(CacheKeys.cart(user.id, deviceId));
       return NextResponse.json({ success: true, message: 'Cart cleared' });
     }
 
     if (cartItemId) {
-      await queryDb(
+      await queryAppDb(
         `DELETE FROM cart_items WHERE id = $1 AND cart_id = $2`,
         [cartItemId, cartId]
       );
@@ -291,7 +291,7 @@ export async function DELETE(request: Request) {
     }
 
     if (productId) {
-      await queryDb(
+      await queryAppDb(
         `DELETE FROM cart_items 
          WHERE cart_id = $1 
            AND product_id = $2 

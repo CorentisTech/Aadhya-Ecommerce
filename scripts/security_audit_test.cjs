@@ -353,6 +353,85 @@ test('src/utils/db.ts provides dual-pool architecture with queryAppDb and queryD
   assert.ok(dbCode.includes('export async function queryDb'), 'Must retain queryDb');
 });
 
+// -----------------------------------------------------------------------------
+// SUITE 8: CUSTOMER ACCOUNT ISOLATION (IDOR IMMUNITY) (BATCH 4)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 8: Customer Account Isolation & IDOR Immunity ---');
+
+test('Profile API scopes all queries to session user.id and never trusts body.role', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/profile/route.ts'), 'utf8');
+  assert.ok(code.includes('validateUserSession(request)'), 'Profile API must validate user session');
+  assert.ok(code.includes('WHERE id = $1'), 'Profile SELECT must be parameterized by user.id');
+  assert.ok(!code.includes('role = COALESCE($'), 'Profile PUT must never allow updating the role column');
+});
+
+test('Cart API scopes all operations strictly to authenticated user device cart', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/cart/route.ts'), 'utf8');
+  assert.ok(code.includes('validateUserSession(request)'), 'Cart API must validate user session');
+  assert.ok(code.includes('WHERE id = $1 AND cart_id = $2') || code.includes('WHERE ci.cart_id = $1'), 'Cart mutations must be scoped to user cartId');
+});
+
+test('Wishlist API enforces strict user_id scoping on SELECT, INSERT and DELETE', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/wishlist/route.ts'), 'utf8');
+  assert.ok(code.includes('validateUserSession(request)'), 'Wishlist API must validate user session');
+  assert.ok(code.includes('w.user_id = $1'), 'Wishlist query must filter by user_id = $1');
+  assert.ok(code.includes('WHERE user_id = $1 AND device_id = $2 AND product_id = $3'), 'Wishlist DELETE must match authenticated user');
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 9: DUAL CONNECTION POOL ROUTING VERIFICATION (BATCH 4)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 9: Dual Connection Pool Routing Verification ---');
+
+test('All 16 customer-facing and public endpoints use queryAppDb', () => {
+  const customerEndpoints = [
+    'src/app/api/cart/route.ts',
+    'src/app/api/wishlist/route.ts',
+    'src/app/api/orders/route.ts',
+    'src/app/api/orders/track/route.ts',
+    'src/app/api/products/[slug]/route.ts',
+    'src/app/api/profile/route.ts',
+    'src/app/api/reviews/route.ts',
+    'src/app/api/banners/route.ts',
+    'src/app/api/offers/route.ts',
+    'src/app/api/settings/route.ts',
+    'src/app/api/strips/route.ts',
+    'src/app/api/auth/device/route.ts',
+    'src/app/cancellation-and-refund/page.tsx',
+    'src/app/privacy-policy/page.tsx',
+    'src/app/shipping-policy/page.tsx',
+    'src/app/terms-and-conditions/page.tsx',
+  ];
+
+  for (const ep of customerEndpoints) {
+    const code = fs.readFileSync(path.join(__dirname, '..', ep), 'utf8');
+    assert.ok(code.includes('queryAppDb'), `${ep} must use queryAppDb for least-privilege database access`);
+  }
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 10: PAYMENT & ORDER DEFENSIVE GUARDS (BATCH 4)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 10: Payment & Order Defensive Guards ---');
+
+test('Orders API enforces server-side subtotal recalculation and PENDING payment status', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/orders/route.ts'), 'utf8');
+  assert.ok(code.includes("SELECT base_price, is_active FROM products WHERE id = $1"), 'Order API must query base_price from database');
+  assert.ok(code.includes("paymentStatus = 'PENDING'"), 'Payment status must be initialized to PENDING');
+  assert.ok(code.includes("CacheKeys.checkoutLock"), 'Checkout concurrency lock must be active');
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 11: SECURITY CONFIGURATION & CSP HEADERS (BATCH 4)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 11: Security Configuration & CSP Headers ---');
+
+test('next.config.js enforces strict clickjacking defense and MIME sniffing protection', () => {
+  const nextConfig = fs.readFileSync(path.join(__dirname, '../next.config.js'), 'utf8');
+  assert.ok(nextConfig.includes('X-Frame-Options'), 'X-Frame-Options must be present');
+  assert.ok(nextConfig.includes('nosniff'), 'X-Content-Type-Options nosniff must be present');
+});
+
 console.log('\n====================================================');
 console.log(`  TEST RESULTS: ${passedTests} / ${totalTests} TESTS PASSED`);
 console.log('====================================================\n');

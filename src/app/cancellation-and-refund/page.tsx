@@ -1,4 +1,4 @@
-import { queryDb } from '@/utils/db';
+import { queryAppDb } from '@/utils/db';
 import { PolicyPage } from '@/components/ui/PolicyPage';
 
 export const dynamic = 'force-dynamic';
@@ -9,7 +9,7 @@ export default async function CancellationAndRefundPage({ searchParams }: { sear
   const siteId = params?.site === 'coins' ? 'coins' : 'fashion';
 
   try {
-    const rows = await queryDb('SELECT refund_policy FROM website_settings WHERE id = $1', [siteId]);
+    const rows = await queryAppDb('SELECT refund_policy FROM website_settings WHERE id = $1', [siteId]);
     content = rows && rows.length > 0 ? rows[0].refund_policy : '';
   } catch (error) {
     console.error('Failed to load Refund Policy:', error);

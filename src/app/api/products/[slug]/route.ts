@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { queryDb } from '@/utils/db';
+import { queryAppDb } from '@/utils/db';
 import { getCache, setCache, CacheKeys } from '@/lib/cache';
 
 export async function GET(
@@ -23,7 +23,7 @@ export async function GET(
     }
 
     // 2. Fallback to Database
-    const products = await queryDb(
+    const products = await queryAppDb(
       `SELECT 
         p.id,
         p.product_no,

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { queryDb } from '@/utils/db';
+import { queryAppDb } from '@/utils/db';
 import { createClient } from '@/utils/supabase/server';
 import { getOrSetCache, invalidateCache, invalidateCachePattern, CacheKeys, CACHE_TTL } from '@/lib/cache';
 
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
         }
 
         query += ` ORDER BY r.display_order ASC, r.created_at DESC`;
-        return await queryDb(query, params);
+        return await queryAppDb(query, params);
       },
       CACHE_TTL.REVIEWS
     );
@@ -91,11 +91,11 @@ export async function POST(request: Request) {
     }
 
     // Determine product department
-    const prodRows = await queryDb('SELECT department FROM products WHERE id = $1', [productId]);
+    const prodRows = await queryAppDb('SELECT department FROM products WHERE id = $1', [productId]);
     const siteType = prodRows[0]?.department === 'fashion' ? 'fashion' : 'coins';
 
     // Server-side check if user actually purchased the product
-    const orderRows = await queryDb(`
+    const orderRows = await queryAppDb(`
       SELECT o.id 
       FROM orders o
       JOIN order_items oi ON o.id = oi.order_id
@@ -104,7 +104,7 @@ export async function POST(request: Request) {
 
     const isVerified = orderRows && orderRows.length > 0;
 
-    await queryDb(`
+    await queryAppDb(`
       INSERT INTO reviews (product_id, user_id, rating, text, title, is_verified, is_approved, site_type)
       VALUES ($1, $2, $3, $4, $5, $6, false, $7)
     `, [productId, user.id, rating, text, title || null, isVerified, siteType]);
