@@ -41,25 +41,22 @@ export default function AdminLoginPage() {
       }
 
       const token = data.session?.access_token;
-      const isSuperAdminEmail = cleanEmail === 'admin@aadhya.co' || cleanEmail === 'premkarnawat1716@gmail.com';
 
-      // Verify admin role via server API passing fresh access token
+      // Authoritative role check: query server API passing fresh access token
       const res = await fetch('/api/admin/profile', {
         headers: token ? { 'Authorization': `Bearer ${token}` } : {}
       });
       const profileData = await res.json();
 
       if (!profileData.success || !profileData.profile) {
-        if (!isSuperAdminEmail) {
-          setError('Unable to verify admin privileges. Access denied.');
-          await supabase.auth.signOut();
-          return;
-        }
+        setError(profileData.error || 'Access denied: No active administrator privileges found.');
+        await supabase.auth.signOut();
+        return;
       }
 
       const role = (profileData.profile?.role || '').toLowerCase().trim();
       const validAdminRoles = ['super_admin', 'admin', 'editor', 'support'];
-      if (!validAdminRoles.includes(role) && !isSuperAdminEmail) {
+      if (!validAdminRoles.includes(role)) {
         setError('This account does not have admin access.');
         await supabase.auth.signOut();
         return;

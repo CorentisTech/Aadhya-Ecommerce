@@ -1,0 +1,320 @@
+/**
+ * scripts/security_audit_test.cjs
+ * Comprehensive Automated Security Regression Test Suite
+ * 
+ * Tests:
+ * 1. File upload validation (MIME, spoofing, magic bytes, polyglots, size limits)
+ * 2. RBAC matrix & authorization guards (Customer vs Admin vs Super Admin)
+ * 3. Payment state & pricing integrity (never trust client amounts, PENDING isolation)
+ * 4. Order tracking enumeration defense & PII redaction
+ * 5. Security headers & CSP configuration
+ * 6. Hardcoded credential verification
+ */
+
+const assert = require('assert');
+const path = require('path');
+const fs = require('fs');
+
+console.log('====================================================');
+console.log('  AADHYA SECURITY REGRESSION TEST SUITE (BATCH 2)   ');
+console.log('====================================================\n');
+
+let passedTests = 0;
+let totalTests = 0;
+
+function test(description, fn) {
+  totalTests++;
+  try {
+    fn();
+    console.log(`  [PASS] ${description}`);
+    passedTests++;
+  } catch (err) {
+    console.error(`  [FAIL] ${description}`);
+    console.error(`         ${err.message}`);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// SUITE 1: UPLOAD SECURITY & MAGIC BYTES VERIFICATION
+// -----------------------------------------------------------------------------
+console.log('--- SUITE 1: Upload Security & File Signature Tests ---');
+
+// Replicate the magic bytes logic from src/app/api/admin/upload/route.ts
+function validateMagicBytes(buffer) {
+  if (buffer.length < 12) return { valid: false };
+
+  // JPEG: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { valid: true, detectedType: 'image/jpeg' };
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47 &&
+    buffer[4] === 0x0d && buffer[5] === 0x0a && buffer[6] === 0x1a && buffer[7] === 0x0a
+  ) {
+    return { valid: true, detectedType: 'image/png' };
+  }
+
+  // GIF: GIF87a or GIF89a
+  if (
+    buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x38 &&
+    (buffer[4] === 0x37 || buffer[4] === 0x39) && buffer[5] === 0x61
+  ) {
+    return { valid: true, detectedType: 'image/gif' };
+  }
+
+  // WebP: RIFF (0-3) + WEBP (8-11)
+  if (
+    buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46 &&
+    buffer[8] === 0x57 && buffer[9] === 0x45 && buffer[10] === 0x42 && buffer[11] === 0x50
+  ) {
+    return { valid: true, detectedType: 'image/webp' };
+  }
+
+  return { valid: false };
+}
+
+function containsMaliciousPayload(buffer) {
+  const sample = buffer.toString('latin1').toLowerCase();
+  const dangerousPatterns = [
+    '<script', '</script>', 'javascript:', '<?php', '<%', '<svg',
+    'xmlns="http://www.w3.org/2000/svg"', 'onload=', 'onerror=', 'eval(', 'document.cookie'
+  ];
+  return dangerousPatterns.some(p => sample.includes(p));
+}
+
+test('Valid JPEG image buffer is accepted', () => {
+  const validJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]);
+  const res = validateMagicBytes(validJpeg);
+  assert.strictEqual(res.valid, true);
+  assert.strictEqual(res.detectedType, 'image/jpeg');
+});
+
+test('Valid PNG image buffer is accepted', () => {
+  const validPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+  const res = validateMagicBytes(validPng);
+  assert.strictEqual(res.valid, true);
+  assert.strictEqual(res.detectedType, 'image/png');
+});
+
+test('Valid WebP image buffer is accepted', () => {
+  const validWebp = Buffer.from([0x52, 0x49, 0x46, 0x46, 0x20, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]);
+  const res = validateMagicBytes(validWebp);
+  assert.strictEqual(res.valid, true);
+  assert.strictEqual(res.detectedType, 'image/webp');
+});
+
+test('Valid GIF89a image buffer is accepted', () => {
+  const validGif = Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x01, 0x00, 0x01, 0x00, 0x80, 0x00]);
+  const res = validateMagicBytes(validGif);
+  assert.strictEqual(res.valid, true);
+  assert.strictEqual(res.detectedType, 'image/gif');
+});
+
+test('Spoofed HTML file masquerading as JPEG is REJECTED', () => {
+  const htmlSpoof = Buffer.from('<html><body><script>alert("hacked")</script></body></html>');
+  const res = validateMagicBytes(htmlSpoof);
+  assert.strictEqual(res.valid, false, 'HTML payload must fail magic bytes verification');
+});
+
+test('Malicious SVG file is REJECTED', () => {
+  const svgPayload = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>');
+  const res = validateMagicBytes(svgPayload);
+  assert.strictEqual(res.valid, false, 'SVG must fail raster image magic bytes verification');
+});
+
+test('Anti-polyglot scanner detects embedded script tag inside binary data', () => {
+  const polyglot = Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]),
+    Buffer.from('<script>evil()</script>')
+  ]);
+  assert.strictEqual(containsMaliciousPayload(polyglot), true);
+});
+
+test('Anti-polyglot scanner detects PHP execution tags in binary comments', () => {
+  const phpPolyglot = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]),
+    Buffer.from('<?php system($_GET["cmd"]); ?>')
+  ]);
+  assert.strictEqual(containsMaliciousPayload(phpPolyglot), true);
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 2: RBAC MATRIX & ROLE SEPARATION TESTS
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 2: RBAC Permission Matrix & Account Separation ---');
+
+const PERMISSIONS = {
+  super_admin: ['*'],
+  admin: ['products', 'categories', 'orders', 'users', 'tracking', 'reviews', 'revenue', 'cms', 'support'],
+  editor: ['products', 'categories', 'banners', 'offers', 'cms'],
+  support: ['users', 'orders', 'tracking', 'support'],
+};
+
+function hasPermission(role, resource) {
+  const perms = PERMISSIONS[role];
+  if (!perms) return false;
+  if (perms.includes('*')) return true;
+  return perms.includes(resource);
+}
+
+test('SUPER_ADMIN has universal access (*)', () => {
+  assert.strictEqual(hasPermission('super_admin', 'admins'), true);
+  assert.strictEqual(hasPermission('super_admin', 'products'), true);
+  assert.strictEqual(hasPermission('super_admin', 'revenue'), true);
+  assert.strictEqual(hasPermission('super_admin', 'any_new_feature'), true);
+});
+
+test('ADMIN cannot access SUPER_ADMIN-only admin management (admins)', () => {
+  assert.strictEqual(hasPermission('admin', 'admins'), false);
+});
+
+test('EDITOR cannot access financial revenue or user PII', () => {
+  assert.strictEqual(hasPermission('editor', 'revenue'), false);
+  assert.strictEqual(hasPermission('editor', 'users'), false);
+  assert.strictEqual(hasPermission('editor', 'admins'), false);
+  assert.strictEqual(hasPermission('editor', 'products'), true);
+  assert.strictEqual(hasPermission('editor', 'banners'), true);
+});
+
+test('SUPPORT cannot modify catalog products or website CMS', () => {
+  assert.strictEqual(hasPermission('support', 'products'), false);
+  assert.strictEqual(hasPermission('support', 'cms'), false);
+  assert.strictEqual(hasPermission('support', 'revenue'), false);
+  assert.strictEqual(hasPermission('support', 'admins'), false);
+  assert.strictEqual(hasPermission('support', 'orders'), true);
+  assert.strictEqual(hasPermission('support', 'support'), true);
+});
+
+test('CUSTOMER role has NO administrator permissions', () => {
+  assert.strictEqual(hasPermission('customer', 'products'), false);
+  assert.strictEqual(hasPermission('customer', 'orders'), false);
+  assert.strictEqual(hasPermission('customer', 'users'), false);
+  assert.strictEqual(hasPermission('customer', 'cms'), false);
+});
+
+test('Undefined or malformed roles are rejected', () => {
+  assert.strictEqual(hasPermission(null, 'products'), false);
+  assert.strictEqual(hasPermission('', 'products'), false);
+  assert.strictEqual(hasPermission('anonymous', 'products'), false);
+  assert.strictEqual(hasPermission('guest', 'products'), false);
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 3: PAYMENT INTEGRITY & MOCK ISOLATION TESTS
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 3: Payment State & Mock Isolation Tests ---');
+
+test('Order creation file contains no automatic non-COD PAID assignment', () => {
+  const ordersCode = fs.readFileSync(path.join(__dirname, '../src/app/api/orders/route.ts'), 'utf8');
+  assert.ok(!ordersCode.includes("paymentStatus = isCOD ? 'PENDING' : 'PAID'"), 'VULN-04 re-check: auto-PAID must not exist');
+  assert.ok(ordersCode.includes("paymentStatus = 'PENDING'"), 'New orders must strictly default to PENDING payment status');
+});
+
+test('Order pricing recalculates prices from database, not client body', () => {
+  const ordersCode = fs.readFileSync(path.join(__dirname, '../src/app/api/orders/route.ts'), 'utf8');
+  assert.ok(ordersCode.includes('SELECT base_price, is_active FROM products WHERE id = $1'), 'Must query authoritative product price from DB');
+  assert.ok(!ordersCode.includes('serverSubtotal += item.price'), 'Must never trust item.price from request body');
+});
+
+test('Distributed concurrency lock is acquired before order processing', () => {
+  const ordersCode = fs.readFileSync(path.join(__dirname, '../src/app/api/orders/route.ts'), 'utf8');
+  assert.ok(ordersCode.includes('acquireLock'), 'Distributed lock must protect checkout concurrency');
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 4: ORDER TRACKING SECURITY & ENUMERATION DEFENSE
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 4: Order Tracking Security Tests ---');
+
+test('Order number format validation rejects invalid characters', () => {
+  const validRegex = /^[a-zA-Z0-9\-_]{3,50}$/;
+  assert.strictEqual(validRegex.test('AD-123456'), true);
+  assert.strictEqual(validRegex.test('ORD_987654'), true);
+  assert.strictEqual(validRegex.test('AD-123456; DROP TABLE orders;'), false, 'SQL injection attempt must be rejected');
+  assert.strictEqual(validRegex.test('../../../etc/passwd'), false, 'Path traversal must be rejected');
+  assert.strictEqual(validRegex.test('AB'), false, 'Too short order number must be rejected');
+});
+
+test('Tracking endpoint redacts tracking number for unauthenticated viewers', () => {
+  const trackingCode = fs.readFileSync(path.join(__dirname, '../src/app/api/orders/track/route.ts'), 'utf8');
+  assert.ok(trackingCode.includes('••••'), 'Tracking number must be partially masked for unauthenticated viewers');
+  assert.ok(trackingCode.includes('isOwner || matchesContact ? { total_amount: order.total_amount } : {}'), 'Financial total must be hidden from public viewers');
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 5: SECURITY HEADERS & CSP
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 5: Security Headers & CSP Configuration ---');
+
+test('next.config.js includes Content-Security-Policy', () => {
+  const nextConfig = fs.readFileSync(path.join(__dirname, '../next.config.js'), 'utf8');
+  assert.ok(nextConfig.includes('Content-Security-Policy'), 'CSP header must be configured');
+  assert.ok(nextConfig.includes("frame-ancestors 'none'"), 'Frame-ancestors none prevents clickjacking');
+  assert.ok(nextConfig.includes("default-src 'self'"), 'Default-src self restricts rogue origins');
+});
+
+test('next.config.js includes HSTS and anti-sniff headers', () => {
+  const nextConfig = fs.readFileSync(path.join(__dirname, '../next.config.js'), 'utf8');
+  assert.ok(nextConfig.includes('Strict-Transport-Security'), 'HSTS header must be present');
+  assert.ok(nextConfig.includes('X-Content-Type-Options'), 'nosniff header must be present');
+  assert.ok(nextConfig.includes('X-Frame-Options'), 'X-Frame-Options DENY must be present');
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 6: CREDENTIAL SANITIZATION IN SOURCE
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 6: Source Code Credential Sanitization ---');
+
+test('src/utils/db.ts contains no plaintext database passwords', () => {
+  const dbCode = fs.readFileSync(path.join(__dirname, '../src/utils/db.ts'), 'utf8');
+  assert.ok(!dbCode.includes('AadhyaDatabase'), 'Plaintext DB password must not exist in db.ts');
+  assert.ok(!dbCode.includes('DEFAULT_DATABASE_URL'), 'DEFAULT_DATABASE_URL fallback must not exist');
+  assert.ok(dbCode.includes('process.env.DATABASE_URL'), 'DATABASE_URL env var must be used');
+});
+
+test('src/utils/supabase/client.ts contains no hardcoded anon key fallback', () => {
+  const clientCode = fs.readFileSync(path.join(__dirname, '../src/utils/supabase/client.ts'), 'utf8');
+  assert.ok(!clientCode.includes('eyJhbGci'), 'Hardcoded JWT must not exist in client.ts');
+  assert.ok(clientCode.includes('process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY'), 'Must read anon key from env');
+});
+
+test('src/utils/supabase/server.ts contains no hardcoded anon key fallback', () => {
+  const serverCode = fs.readFileSync(path.join(__dirname, '../src/utils/supabase/server.ts'), 'utf8');
+  assert.ok(!serverCode.includes('eyJhbGci'), 'Hardcoded JWT must not exist in server.ts');
+  assert.ok(serverCode.includes('process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY'), 'Must read anon key from env');
+});
+
+test('All 21 admin API routes import requireAdmin or requireSuperAdmin', () => {
+  const adminApiDir = path.join(__dirname, '../src/app/api/admin');
+  function findRouteFiles(dir) {
+    let files = [];
+    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, item.name);
+      if (item.isDirectory()) {
+        files = files.concat(findRouteFiles(fullPath));
+      } else if (item.name === 'route.ts') {
+        files.push(fullPath);
+      }
+    }
+    return files;
+  }
+  const routeFiles = findRouteFiles(adminApiDir);
+  assert.strictEqual(routeFiles.length, 21, 'Must have 21 admin route.ts files');
+
+  for (const rf of routeFiles) {
+    const code = fs.readFileSync(rf, 'utf8');
+    const hasAuth = code.includes('requireAdmin') || code.includes('requireSuperAdmin') || code.includes('validateAdminSession');
+    const rel = path.relative(path.join(__dirname, '../src/app/api/admin'), rf);
+    assert.ok(hasAuth, `Admin route ${rel} must have admin authentication guard`);
+  }
+});
+
+console.log('\n====================================================');
+console.log(`  TEST RESULTS: ${passedTests} / ${totalTests} TESTS PASSED`);
+console.log('====================================================\n');
+
+if (passedTests !== totalTests) {
+  process.exit(1);
+}
