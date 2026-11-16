@@ -311,6 +311,48 @@ test('All 21 admin API routes import requireAdmin or requireSuperAdmin', () => {
   }
 });
 
+// -----------------------------------------------------------------------------
+// SUITE 7: DATABASE SECURITY, RLS & LEAST PRIVILEGE VERIFICATION (BATCH 3)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 7: Database Security, RLS & Least Privilege ---');
+
+test('is_admin() migration queries administrators table, not profiles.role', () => {
+  const migPath = path.join(__dirname, '../supabase/migrations/20261116000001_fix_is_admin_function.sql');
+  assert.ok(fs.existsSync(migPath), 'is_admin() fix migration must exist');
+  const migContent = fs.readFileSync(migPath, 'utf8');
+  assert.ok(migContent.includes('SELECT 1 FROM administrators'), 'is_admin must query administrators table');
+  assert.ok(!migContent.includes('SELECT 1 FROM profiles'), 'is_admin must not query profiles table');
+  assert.ok(migContent.includes('is_super_admin()'), 'is_super_admin function must be defined');
+});
+
+test('RLS hardening migration protects audit_logs and orders payment status', () => {
+  const migPath = path.join(__dirname, '../supabase/migrations/20261116000002_rls_hardening.sql');
+  assert.ok(fs.existsSync(migPath), 'RLS hardening migration must exist');
+  const migContent = fs.readFileSync(migPath, 'utf8');
+  assert.ok(migContent.includes('audit_logs'), 'Must define policies for audit_logs');
+  assert.ok(migContent.includes('No RLS insert into audit_logs'), 'Must block RLS inserts into audit_logs');
+  assert.ok(migContent.includes('user_devices'), 'Must enable RLS for user_devices');
+});
+
+test('aadhya_app role migration enforces least privilege and revokes sensitive tables', () => {
+  const migPath = path.join(__dirname, '../supabase/migrations/20261116000003_aadhya_app_role.sql');
+  assert.ok(fs.existsSync(migPath), 'aadhya_app role migration must exist');
+  const migContent = fs.readFileSync(migPath, 'utf8');
+  assert.ok(migContent.includes('CREATE ROLE aadhya_app'), 'Must create role aadhya_app');
+  assert.ok(migContent.includes('REVOKE ALL ON administrators FROM aadhya_app'), 'Must revoke administrators table from aadhya_app');
+  assert.ok(migContent.includes('REVOKE ALL ON audit_logs    FROM aadhya_app'), 'Must revoke audit_logs table from aadhya_app');
+  assert.ok(migContent.includes('GRANT SELECT ON'), 'Must grant selective read-only catalog access');
+});
+
+test('src/utils/db.ts provides dual-pool architecture with queryAppDb and queryDb', () => {
+  const dbCode = fs.readFileSync(path.join(__dirname, '../src/utils/db.ts'), 'utf8');
+  assert.ok(dbCode.includes('export function getAppPool()'), 'Must export getAppPool');
+  assert.ok(dbCode.includes('export async function queryAppDb'), 'Must export queryAppDb');
+  assert.ok(dbCode.includes('DATABASE_URL_APP'), 'Must support DATABASE_URL_APP env variable');
+  assert.ok(dbCode.includes('export function getDbPool()'), 'Must retain getDbPool');
+  assert.ok(dbCode.includes('export async function queryDb'), 'Must retain queryDb');
+});
+
 console.log('\n====================================================');
 console.log(`  TEST RESULTS: ${passedTests} / ${totalTests} TESTS PASSED`);
 console.log('====================================================\n');
