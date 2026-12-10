@@ -240,33 +240,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Initialize Supabase session & listeners
   useEffect(() => {
     let isMounted = true;
-    const supabase = createClient();
+
+    const restoreGuestLocalState = () => {
+      try {
+        const localCart = localStorage.getItem('aadhya_cart');
+        if (localCart) {
+          const parsed = JSON.parse(localCart);
+          if (Array.isArray(parsed)) setCart(parsed);
+        }
+        const localWishlist = localStorage.getItem('aadhya_wishlist');
+        if (localWishlist) {
+          const parsed = JSON.parse(localWishlist);
+          if (Array.isArray(parsed)) setWishlist(parsed);
+        }
+        const localOffer = localStorage.getItem('aadhya_applied_offer');
+        if (localOffer) setAppliedOffer(JSON.parse(localOffer));
+      } catch {
+        // ignore JSON error
+      }
+      setIsLoggedIn(false);
+      setUser(null);
+    };
+
+    let supabase: ReturnType<typeof createClient> | null = null;
+    try {
+      supabase = createClient();
+    } catch (err) {
+      console.warn('Supabase client unavailable; running in guest/showcase mode:', err);
+      restoreGuestLocalState();
+      setAuthLoading(false);
+      setIsLoaded(true);
+      return;
+    }
 
     const checkSession = async () => {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
+        const { data: { session } } = await supabase!.auth.getSession();
         if (!isMounted) return;
 
         if (session?.user) {
           setIsLoggedIn(true);
           await syncServerData();
         } else {
-          // Read local guest cart/wishlist/offer for non-authenticated guests
-          try {
-            const localCart = localStorage.getItem('aadhya_cart');
-            if (localCart) setCart(JSON.parse(localCart));
-            const localWishlist = localStorage.getItem('aadhya_wishlist');
-            if (localWishlist) setWishlist(JSON.parse(localWishlist));
-            const localOffer = localStorage.getItem('aadhya_applied_offer');
-            if (localOffer) setAppliedOffer(JSON.parse(localOffer));
-          } catch {
-            // ignore JSON error
-          }
-          setIsLoggedIn(false);
-          setUser(null);
+          restoreGuestLocalState();
         }
       } catch (err) {
         console.error('Auth session error:', err);
+        if (isMounted) restoreGuestLocalState();
       } finally {
         if (isMounted) {
           // Always restore applied offer if present

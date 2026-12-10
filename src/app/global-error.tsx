@@ -14,6 +14,26 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
     console.error('Fatal application error:', error);
   }, [error]);
 
+  const handleRecoverSession = () => {
+    try {
+      localStorage.removeItem('aadhya_user');
+      localStorage.removeItem('aadhya_cart');
+      localStorage.removeItem('aadhya_wishlist');
+      localStorage.removeItem('aadhya_applied_offer');
+      sessionStorage.clear();
+    } catch {
+      // ignore storage errors
+    }
+    try {
+      reset();
+    } catch {
+      // ignore
+    }
+    if (typeof window !== 'undefined') {
+      window.location.assign('/');
+    }
+  };
+
   return (
     <html lang="en">
       <body className="antialiased m-0 p-0 font-sans">
@@ -23,7 +43,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
           title="System Crash Encountered"
           subtitle="A critical error occurred while rendering the page. Click below to recover the session."
           actionText="Recover Session"
-          onActionClick={() => reset()}
+          onActionClick={handleRecoverSession}
           actionIcon="refresh"
           mood="worried"
         />
