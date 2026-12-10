@@ -73,7 +73,6 @@ function PasswordStrengthBar({ password }: { password: string }) {
 
 export default function AdminResetPasswordPage() {
   const router = useRouter();
-  const supabase = createClient();
 
   const [step, setStep] = useState<ResetStep>('verifying');
   const [errorMsg, setErrorMsg] = useState('');
@@ -109,6 +108,8 @@ export default function AdminResetPasswordPage() {
 
     setAccessToken(at);
     setRefreshToken(rt);
+
+    const supabase = createClient();
 
     // Establish recovery session in Supabase client
     supabase.auth
@@ -173,6 +174,7 @@ export default function AdminResetPasswordPage() {
 
     setSubmitting(true);
     try {
+      const supabase = createClient();
       // Update password via recovery session already set
       const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
       if (updateError) {
