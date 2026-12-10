@@ -44,7 +44,7 @@ export default function AdminLayout({
   const [themeMode, setThemeMode] = useState<'light' | 'dark'>('light');
   const [adminProfile, setAdminProfile] = useState<AdminProfile>({
     name: 'Admin',
-    email: 'admin@aadhya.co',
+    email: '',
     role: 'Admin',
     avatar: 'male'
   });
@@ -52,8 +52,10 @@ export default function AdminLayout({
   const [authChecked, setAuthChecked] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // If on login page, render bare children
-  const isLoginPage = pathname === '/admin/login';
+  // Pages that render without the admin chrome and without an auth check
+  const isLoginPage =
+    pathname === '/admin/login' ||
+    pathname === '/admin/reset-password';
 
   // Auth protection: verify admin session on every admin page
   useEffect(() => {
@@ -86,12 +88,12 @@ export default function AdminLayout({
           return;
         }
 
+        // Authorization: rely exclusively on the server-side administrators table check.
+        // The /api/admin/profile endpoint returns success only for active, valid admin roles.
         const role = (data.profile.role || '').toLowerCase().trim();
         const validRoles = ['super_admin', 'admin', 'editor', 'support'];
-        const userEmail = (session.user?.email || '').toLowerCase().trim();
-        const isSuperAdminEmail = userEmail === 'admin@aadhya.co' || userEmail === 'premkarnawat1716@gmail.com';
 
-        if (!validRoles.includes(role) && !isSuperAdminEmail) {
+        if (!validRoles.includes(role)) {
           setAuthError('Your account does not have admin privileges.');
           await supabase.auth.signOut();
           setTimeout(() => router.replace('/admin/login'), 2000);
@@ -99,20 +101,24 @@ export default function AdminLayout({
         }
 
         const p = data.profile;
-        const fullName = [p.first_name, p.last_name].filter(Boolean).join(' ') || p.name || 'Admin';
-        const displayRole = role === 'super_admin' || isSuperAdminEmail
-          ? 'Super Admin' 
-          : role === 'editor' 
-          ? 'Editor' 
-          : role === 'support' 
-          ? 'Support' 
-          : 'Admin';
+        const fullName =
+          p.full_name ||
+          [p.first_name, p.last_name].filter(Boolean).join(' ') ||
+          'Admin';
+        const displayRole =
+          role === 'super_admin'
+            ? 'Super Admin'
+            : role === 'editor'
+            ? 'Editor'
+            : role === 'support'
+            ? 'Support'
+            : 'Admin';
 
         setAdminProfile({
           name: fullName,
-          email: p.email || userEmail || 'admin@aadhya.co',
+          email: p.email || (session.user?.email ?? ''),
           role: displayRole,
-          avatar: p.avatar || 'male'
+          avatar: p.avatar || 'male',
         });
         setAuthChecked(true);
       } catch (err) {

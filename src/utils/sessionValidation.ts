@@ -28,6 +28,42 @@ export async function validateUserSession(request: Request) {
     return { valid: false, error: 'Unauthorized', status: 401 } as const;
   }
 
+  // STRICT ACCOUNT SEPARATION:
+  // Administrators must NEVER hold customer shopping accounts, create carts, or place orders.
+  const adminCacheKey = `aadhya:session:admin:${user.id}`;
+  try {
+    let isStaff = false;
+    const cachedAdmin = await getCache<any>(adminCacheKey);
+    if (cachedAdmin) {
+      if (cachedAdmin.is_admin === true || cachedAdmin.role) {
+        isStaff = true;
+      }
+    } else {
+      const rows = await queryDb(
+        'SELECT id, role, is_active FROM administrators WHERE id = $1',
+        [user.id]
+      );
+      if (rows && rows.length > 0) {
+        isStaff = true;
+        await setCache(adminCacheKey, { is_admin: true, role: rows[0].role, is_active: rows[0].is_active }, 300);
+      } else {
+        // Cache non-admin status for 5 minutes to avoid redundant DB roundtrips on customer requests
+        await setCache(adminCacheKey, { is_admin: false, not_admin: true }, 300);
+      }
+    }
+
+    if (isStaff) {
+      return {
+        valid: false,
+        error: 'Administrator accounts are strictly prohibited from holding customer accounts, shopping carts, or placing orders.',
+        status: 403,
+        isAdmin: true
+      } as const;
+    }
+  } catch (err) {
+    console.warn('[SECURITY] Admin check warning in customer session validation:', err);
+  }
+
   // Get device id from header OR cookie
   let deviceId = request.headers.get('x-device-id');
   

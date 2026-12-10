@@ -18,19 +18,29 @@ export async function GET(request: Request) {
     );
 
     if (profileRows.length === 0) {
-      const defaultFirstName = user.user_metadata?.first_name || user.email?.split('@')[0] || 'Aadhya';
+      const defaultFirstName =
+        user.user_metadata?.first_name ||
+        user.email?.split('@')[0] ||
+        (user.phone ? `Member ${user.phone.slice(-4)}` : 'Aadhya');
       const defaultLastName = user.user_metadata?.last_name || 'Member';
       await queryAppDb(
-        `INSERT INTO profiles (id, first_name, last_name, role)
-         VALUES ($1, $2, $3, 'customer')
+        `INSERT INTO profiles (id, first_name, last_name, phone, role)
+         VALUES ($1, $2, $3, $4, 'customer')
          ON CONFLICT (id) DO NOTHING`,
-        [user.id, defaultFirstName, defaultLastName]
+        [user.id, defaultFirstName, defaultLastName, user.phone || null]
       );
       profileRows = await queryAppDb(
         `SELECT id, first_name, last_name, phone, avatar, role, created_at, updated_at 
          FROM profiles WHERE id = $1`,
         [user.id]
       );
+    } else if (!profileRows[0]?.phone && user.phone) {
+      // Synchronize verified auth phone into customer profile if profile phone is unset
+      await queryAppDb(
+        `UPDATE profiles SET phone = $1, updated_at = NOW() WHERE id = $2 AND phone IS NULL`,
+        [user.phone, user.id]
+      );
+      profileRows[0].phone = user.phone;
     }
 
     // Get default address if exists
@@ -46,10 +56,10 @@ export async function GET(request: Request) {
     return NextResponse.json({
       user: {
         id: user.id,
-        email: user.email,
+        email: user.email || '',
         firstName: profile.first_name || '',
         lastName: profile.last_name || '',
-        phone: profile.phone || '',
+        phone: profile.phone || user.phone || '',
         avatar: profile.avatar || 'female',
         role: profile.role || 'customer',
         address: address ? `${address.street_name || ''}, ${address.landmark ? address.landmark + ', ' : ''}${address.city || ''}, ${address.state || ''} - ${address.zip_code || ''}` : '',

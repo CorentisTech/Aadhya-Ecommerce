@@ -56,13 +56,22 @@ export const AadhyaEdit: React.FC = () => {
                 {/* Visual Aspect Ratio (4/5) */}
                 <div className="w-full aspect-[4/5] bg-brand-white border border-brand-border/50 rounded-2xl p-5 relative flex items-center justify-center overflow-hidden hover:shadow-md transition-shadow">
                   
-                  {/* Silhouette Visual */}
-                  <div className="w-full h-full transform group-hover:scale-103 transition-transform duration-500">
-                    <ProductVisual
-                      type={product.visualType}
-                      color={product.visualColor}
-                      pattern={product.visualPattern}
-                    />
+                  {/* Silhouette / Product Visual */}
+                  <div className="w-full h-full transform group-hover:scale-103 transition-transform duration-500 flex items-center justify-center">
+                    {product.image ? (
+                      <img
+                        src={product.image}
+                        alt={product.name}
+                        className="w-full h-full object-cover rounded-xl"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <ProductVisual
+                        type={product.visualType}
+                        color={product.visualColor}
+                        pattern={product.visualPattern}
+                      />
+                    )}
                   </div>
 
                   {/* Top Badges */}

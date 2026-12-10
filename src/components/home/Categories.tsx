@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { CATEGORIES, SHOWCASE_MOCK_MODE } from '@/data/mockData';
 
 interface CategoryItem {
   id: string;
@@ -14,17 +15,28 @@ interface CategoryItem {
 
 export const Categories: React.FC = () => {
   const router = useRouter();
-  const [fashionCategories, setFashionCategories] = useState<CategoryItem[]>([]);
+  const [fashionCategories, setFashionCategories] = useState<CategoryItem[]>(() =>
+    SHOWCASE_MOCK_MODE ? CATEGORIES.filter((c) => c.department === 'fashion') : []
+  );
 
   useEffect(() => {
+    if (SHOWCASE_MOCK_MODE) {
+      setFashionCategories(CATEGORIES.filter((c) => c.department === 'fashion'));
+      return;
+    }
     fetch('/api/categories?department=fashion')
       .then((res) => res.json())
       .then((data) => {
-        if (Array.isArray(data)) {
+        if (Array.isArray(data) && data.length > 0) {
           setFashionCategories(data);
+        } else {
+          setFashionCategories(CATEGORIES.filter((c) => c.department === 'fashion'));
         }
       })
-      .catch((err) => console.error('Error fetching fashion categories:', err));
+      .catch((err) => {
+        console.error('Error fetching fashion categories:', err);
+        setFashionCategories(CATEGORIES.filter((c) => c.department === 'fashion'));
+      });
   }, []);
 
   return (

@@ -584,7 +584,7 @@ export default function CatalogContent({ defaultDepartment = 'fashion' }: Catalo
                   <div>
                     {/* Visual Container */}
                     <div className="w-full aspect-[4/5] bg-[#FAF7F2] overflow-hidden relative rounded-xl p-3 flex items-center justify-center border border-[#F0EAE1]">
-                      {product.visualType === 'note' ? (
+                      {product.image ? (
                         <img 
                           src={product.image} 
                           alt={product.name} 

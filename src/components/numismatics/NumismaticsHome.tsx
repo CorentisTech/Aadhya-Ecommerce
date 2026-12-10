@@ -171,6 +171,11 @@ export const NumismaticsHome: React.FC = () => {
     </div>
   );
 
+  const openNumisProduct = (prod: Product) => {
+    const targetSlug = prod.slug || prod.name.toLowerCase().replace(/ /g, '-') || prod.id;
+    router.push(`/numismatics/${encodeURIComponent(targetSlug)}`);
+  };
+
   // --------------------------------------------------
   // 3. CATEGORIES DATA (User-Provided Images & Authentic Titles Only)
   // --------------------------------------------------
@@ -178,20 +183,20 @@ export const NumismaticsHome: React.FC = () => {
     {
       id: 'east-india-company',
       name: 'East India Co.',
-      tag: 'Gold Two Mohurs',
-      desc: 'Rare 1835 William IV gold mohurs with royal palm & lion crest.',
+      tag: 'Victoria Silver',
+      desc: 'Rare 1840 Victoria Queen silver rupees struck under East India Co.',
       count: '85+ Items',
-      price: 'From ₹18,500',
-      img: '/images/categories/east-india-company.jpg'
+      price: 'From ₹9,200',
+      img: '/images/showcase/coin-victoria-queen-rupee.jpg'
     },
     {
-      id: 'mughal-zodiac',
-      name: 'Mughal Zodiac',
-      tag: 'Jahangir Mohur',
-      desc: 'Legendary Aries ram gold mohur struck under Emperor Jahangir.',
+      id: 'mughal-coins',
+      name: 'Mughal Coins',
+      tag: 'Muhammad Shah',
+      desc: 'Calligraphic Mughal Empire silver rupees struck at Shahjahanabad.',
       count: '60+ Items',
-      price: 'From ₹24,000',
-      img: '/images/categories/mughal-zodiac.png'
+      price: 'From ₹14,200',
+      img: '/images/showcase/coin-mughal-silver-rupee.jpg'
     },
     {
       id: 'british-india',
@@ -199,17 +204,17 @@ export const NumismaticsHome: React.FC = () => {
       tag: 'Victoria Queen',
       desc: 'Imperial crowned portraits of Queen Victoria & silver rupees.',
       count: '140+ Items',
-      price: 'From ₹4,500',
-      img: '/images/categories/victoria-queen.jpg'
+      price: 'From ₹8,500',
+      img: '/images/showcase/coin-victoria-queen-rupee.jpg'
     },
     {
       id: 'ancient-coins',
       name: 'Ancient India',
-      tag: 'Goddess Lakshmi',
-      desc: 'Sacred archaic gold dinars depicting seated Goddess Lakshmi.',
+      tag: 'Copper Dam & Jital',
+      desc: 'Sacred archaic & medieval calligraphic copper coins with rich patina.',
       count: '110+ Items',
-      price: 'From ₹8,900',
-      img: '/images/categories/ancient-lakshmi.jpg'
+      price: 'From ₹3,800',
+      img: '/images/showcase/coin-mughal-copper-dam.jpg'
     }
   ];
 
@@ -224,13 +229,13 @@ export const NumismaticsHome: React.FC = () => {
       img: '/images/categories/commemorative-100.jpg'
     },
     {
-      id: 'notes',
+      id: 'paper-money',
       name: 'Paper Currency',
-      tag: '1914 Banknote',
-      desc: 'Preserved 1914 Government of India 100 Rupees archival banknote.',
+      tag: 'Bank of England £5',
+      desc: 'Preserved vintage Bank of England £5 & archival world banknotes.',
       count: '75+ Items',
-      price: 'From ₹3,200',
-      img: '/images/categories/gov-india-100-note.jpg'
+      price: 'From ₹16,500',
+      img: '/images/showcase/coin-bank-of-england-5-pounds.jpg'
     },
     {
       id: 'princely-states',
@@ -417,12 +422,15 @@ export const NumismaticsHome: React.FC = () => {
                     <span className="text-[#2B231D]">of Heritage</span>
                   </h1>
 
-                  {/* Active Coin Title & Spec Tag */}
-                  <div className="flex items-center space-x-1.5 sm:space-x-2 pt-0.5">
+                  {/* Active Coin Title & Spec Tag (Click to open product) */}
+                  <div
+                    onClick={() => openNumisProduct(activeHeroProduct)}
+                    className="flex items-center space-x-1.5 sm:space-x-2 pt-0.5 cursor-pointer group/title"
+                  >
                     <span className="text-[7px] sm:text-[8px] md:text-[10px] font-extrabold tracking-[0.15em] sm:tracking-[0.2em] bg-[#181818]/10 text-[#181818] px-2 py-0.5 rounded-full uppercase whitespace-nowrap">
                       {activeHeroProduct.era || 'BRITISH INDIA'}
                     </span>
-                    <span className="font-display font-bold text-xs sm:text-sm text-[#2B231D] line-clamp-1">
+                    <span className="font-display font-bold text-xs sm:text-sm text-[#2B231D] group-hover/title:text-[#E0591D] group-hover/title:underline line-clamp-1 transition-colors">
                       {activeHeroProduct.name}
                     </span>
                   </div>
@@ -452,11 +460,11 @@ export const NumismaticsHome: React.FC = () => {
                     {activeHeroProduct.description}
                   </p>
 
-                  {/* Action Buttons: Add to Cart + Wishlist */}
-                  <div className="flex items-center gap-2 sm:gap-3 pt-1">
+                  {/* Action Buttons: Add to Cart + View Product + Wishlist */}
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3 pt-1">
                     <button
                       onClick={handleHeroAddToCart}
-                      className="px-4 sm:px-6 md:px-7 py-2 sm:py-2.5 bg-[#181818] hover:bg-[#C84B15] text-white font-extrabold text-[10px] sm:text-xs tracking-wider rounded-full transition-all shadow-md shadow-[#181818]/25 flex items-center gap-1.5 sm:gap-2"
+                      className="px-4 sm:px-6 md:px-7 py-2 sm:py-2.5 bg-[#181818] hover:bg-[#C84B15] text-white font-extrabold text-[10px] sm:text-xs tracking-wider rounded-full transition-all shadow-md shadow-[#181818]/25 flex items-center gap-1.5 sm:gap-2 cursor-pointer"
                     >
                       {addedHero ? (
                         <>
@@ -472,8 +480,16 @@ export const NumismaticsHome: React.FC = () => {
                     </button>
 
                     <button
+                      onClick={() => openNumisProduct(activeHeroProduct)}
+                      className="px-3.5 sm:px-5 py-2 sm:py-2.5 bg-white border border-[#D5C7B5] hover:border-[#181818] text-[#181818] font-extrabold text-[10px] sm:text-xs tracking-wider rounded-full transition-all shadow-xs flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>VIEW PRODUCT</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
                       onClick={() => toggleWishlist(activeHeroProduct)}
-                      className={`p-2 sm:p-2.5 rounded-full border transition-all shadow-sm ${
+                      className={`p-2 sm:p-2.5 rounded-full border transition-all shadow-sm cursor-pointer ${
                         isHeroInWish
                           ? 'bg-brand-blush border-brand-dustyRose text-brand-dustyRose'
                           : 'bg-white border-[#EAE2D5] text-[#2B231D] hover:bg-[#FFF5EC]'
@@ -513,7 +529,11 @@ export const NumismaticsHome: React.FC = () => {
 
                   {/* Main Circular Coin Presentation Stage */}
                   <div 
-                    onClick={() => router.push(`/numismatics/${activeHeroProduct.name.toLowerCase().replace(/ /g, '-')}`)}
+                    onClick={() => openNumisProduct(activeHeroProduct)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') openNumisProduct(activeHeroProduct); }}
+                    title={`Open ${activeHeroProduct.name}`}
                     className="w-[150px] sm:w-[210px] md:w-[270px] lg:w-[320px] h-[150px] sm:h-[210px] md:h-[270px] lg:h-[320px] rounded-full bg-[#FFFDFB] border-4 sm:border-6 lg:border-8 border-white p-1.5 sm:p-2.5 md:p-3 shadow-xl sm:shadow-2xl flex items-center justify-center cursor-pointer group relative overflow-hidden"
                   >
                     {activeHeroProduct.image ? (
@@ -521,13 +541,6 @@ export const NumismaticsHome: React.FC = () => {
                         src={activeHeroProduct.image} 
                         alt={activeHeroProduct.name} 
                         className="w-full h-full object-contain rounded-full shadow-md group-hover:scale-105 transition-transform duration-300"
-                        draggable={false}
-                      />
-                    ) : activeHeroProduct.visualType === 'note' ? (
-                      <img 
-                        src={activeHeroProduct.image} 
-                        alt={activeHeroProduct.name} 
-                        className="w-full h-full object-contain rounded-lg shadow-md group-hover:scale-105 transition-transform duration-300"
                         draggable={false}
                       />
                     ) : (
@@ -541,6 +554,11 @@ export const NumismaticsHome: React.FC = () => {
                         />
                       </div>
                     )}
+                    <div className="absolute bottom-2 sm:bottom-3 inset-x-0 flex justify-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                      <span className="bg-[#181818]/85 text-white text-[9px] sm:text-[10px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-full shadow">
+                        View Piece →
+                      </span>
+                    </div>
                   </div>
 
                 </motion.div>
@@ -585,6 +603,10 @@ export const NumismaticsHome: React.FC = () => {
                   <div
                     key={`${prod.id}-${idx}`}
                     onClick={() => {
+                      if (isSelected) {
+                        openNumisProduct(prod);
+                        return;
+                      }
                       setIsPaused(true);
                       setHeroActiveIndex(idx);
                       setTimeout(() => setIsPaused(false), 4500);
@@ -595,12 +617,17 @@ export const NumismaticsHome: React.FC = () => {
                         : 'shadow-md hover:scale-[1.01] opacity-90 hover:opacity-100'
                     }`}
                   >
-                    {/* Floating Circular Coin on Top (ENLARGED & CLEARLY VISIBLE) */}
-                    <div className="w-full flex justify-center -mt-12 sm:-mt-14 md:-mt-16 mb-1 sm:mb-2 pointer-events-none">
-                      <div className="w-18 h-18 sm:w-22 sm:h-22 md:w-24 md:h-24 rounded-full bg-white p-1 sm:p-1.5 shadow-xl flex items-center justify-center overflow-hidden border-2 sm:border-3 border-white">
+                    {/* Floating Circular Coin on Top (Click opens product directly) */}
+                    <div
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openNumisProduct(prod);
+                      }}
+                      title={`Open ${prod.name}`}
+                      className="w-full flex justify-center -mt-12 sm:-mt-14 md:-mt-16 mb-1 sm:mb-2 cursor-pointer"
+                    >
+                      <div className="w-18 h-18 sm:w-22 sm:h-22 md:w-24 md:h-24 rounded-full bg-white p-1 sm:p-1.5 shadow-xl flex items-center justify-center overflow-hidden border-2 sm:border-3 border-white hover:scale-105 transition-transform">
                         {prod.image ? (
-                          <img src={prod.image} alt={prod.name} draggable={false} className="w-full h-full object-cover rounded-full" />
-                        ) : prod.visualType === 'note' ? (
                           <img src={prod.image} alt={prod.name} draggable={false} className="w-full h-full object-cover rounded-full" />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center">
@@ -618,7 +645,13 @@ export const NumismaticsHome: React.FC = () => {
 
                     {/* Product Details inside Card */}
                     <div className="space-y-1.5 sm:space-y-2 pt-0.5 text-white">
-                      <div>
+                      <div
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openNumisProduct(prod);
+                        }}
+                        className="cursor-pointer hover:underline"
+                      >
                         <span className="text-[7px] sm:text-[8px] uppercase tracking-widest text-white/80 font-bold block">{item.categoryLabel}</span>
                         <h3 className="font-display font-extrabold text-[11px] sm:text-xs md:text-sm text-white line-clamp-1">
                           {prod.name}
@@ -731,7 +764,7 @@ export const NumismaticsHome: React.FC = () => {
                 >
                   {/* Product Visual Container */}
                   <div className="w-full aspect-[4/5] bg-[#FAF7F2] overflow-hidden relative rounded-xl p-3 flex items-center justify-center">
-                    {product.visualType === 'note' ? (
+                    {product.image ? (
                       <img 
                         src={product.image} 
                         alt={product.name} 
@@ -880,7 +913,7 @@ export const NumismaticsHome: React.FC = () => {
                 >
                   {/* Product Visual Container */}
                   <div className="w-full aspect-[4/5] bg-brand-softBeige/20 overflow-hidden relative rounded-lg p-3 flex items-center justify-center">
-                    {product.visualType === 'note' ? (
+                    {product.image ? (
                       <img 
                         src={product.image} 
                         alt={product.name} 

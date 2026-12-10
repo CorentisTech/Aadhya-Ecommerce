@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { queryAppDb } from '@/utils/db';
-import { createClient } from '@/utils/supabase/server';
+import { validateUserSession } from '@/utils/sessionValidation';
 import { getOrSetCache, invalidateCache, invalidateCachePattern, CacheKeys, CACHE_TTL } from '@/lib/cache';
 
 export async function GET(request: Request) {
@@ -77,12 +77,11 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const supabase = await createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    const session = await validateUserSession(request);
+    if (!session.valid) {
+      return NextResponse.json({ success: false, error: session.error || 'Unauthorized' }, { status: session.status || 401 });
     }
+    const user = session.user;
 
     const { productId, rating, text, title } = await request.json();
 

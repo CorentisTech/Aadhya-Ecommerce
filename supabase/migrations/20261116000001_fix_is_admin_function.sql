@@ -14,12 +14,17 @@
 CREATE OR REPLACE FUNCTION is_admin() RETURNS BOOLEAN AS $$
 BEGIN
     RETURN EXISTS (
-        SELECT 1 FROM administrators
+        SELECT 1 FROM public.administrators
         WHERE id = auth.uid()
           AND is_active = true
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+ALTER FUNCTION public.is_admin() OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.is_admin() FROM anon;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
 
 -- -------------------------------------------------------------------------
 -- 2. Add is_super_admin() helper used by super-admin-only RLS policies
@@ -27,13 +32,18 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 CREATE OR REPLACE FUNCTION is_super_admin() RETURNS BOOLEAN AS $$
 BEGIN
     RETURN EXISTS (
-        SELECT 1 FROM administrators
+        SELECT 1 FROM public.administrators
         WHERE id = auth.uid()
           AND role = 'super_admin'
           AND is_active = true
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp;
+
+ALTER FUNCTION public.is_super_admin() OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.is_super_admin() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.is_super_admin() FROM anon;
+GRANT EXECUTE ON FUNCTION public.is_super_admin() TO authenticated;
 
 -- -------------------------------------------------------------------------
 -- 3. Harden the profiles UPDATE policy so customers cannot change their role

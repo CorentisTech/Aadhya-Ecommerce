@@ -3,7 +3,7 @@
 import React, { use, useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
-import { PRODUCTS, Product } from '@/data/mockData';
+import { PRODUCTS, Product, SHOWCASE_MOCK_MODE } from '@/data/mockData';
 import { fetchProducts } from '@/services/productService';
 import { ProductVisual } from '@/components/ui/ProductVisual';
 import { 
@@ -60,6 +60,12 @@ export default function NumismaticDetailPage({ params }: PageProps) {
   }, []);
 
   useEffect(() => {
+    if (SHOWCASE_MOCK_MODE && staticProduct) {
+      setProduct(staticProduct);
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
     fetch(`/api/products/${encodeURIComponent(slug)}`)
       .then(res => res.json())

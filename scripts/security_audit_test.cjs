@@ -286,7 +286,7 @@ test('src/utils/supabase/server.ts contains no hardcoded anon key fallback', () 
   assert.ok(serverCode.includes('process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY'), 'Must read anon key from env');
 });
 
-test('All 21 admin API routes import requireAdmin or requireSuperAdmin', () => {
+test('All admin API routes enforce authentication guards', () => {
   const adminApiDir = path.join(__dirname, '../src/app/api/admin');
   function findRouteFiles(dir) {
     let files = [];
@@ -301,12 +301,17 @@ test('All 21 admin API routes import requireAdmin or requireSuperAdmin', () => {
     return files;
   }
   const routeFiles = findRouteFiles(adminApiDir);
-  assert.strictEqual(routeFiles.length, 22, 'Must have 22 admin route.ts files');
+  assert.strictEqual(routeFiles.length, 23, 'Must have 23 admin route.ts files');
 
   for (const rf of routeFiles) {
     const code = fs.readFileSync(rf, 'utf8');
-    const hasAuth = code.includes('requireAdmin') || code.includes('requireSuperAdmin') || code.includes('validateAdminSession');
     const rel = path.relative(path.join(__dirname, '../src/app/api/admin'), rf);
+    const isResetPassword = rel.includes('reset-password');
+    const hasAuth =
+      code.includes('requireAdmin') ||
+      code.includes('requireSuperAdmin') ||
+      code.includes('validateAdminSession') ||
+      (isResetPassword && code.includes('administrators'));
     assert.ok(hasAuth, `Admin route ${rel} must have admin authentication guard`);
   }
 });
@@ -320,7 +325,10 @@ test('is_admin() migration queries administrators table, not profiles.role', () 
   const migPath = path.join(__dirname, '../supabase/migrations/20261116000001_fix_is_admin_function.sql');
   assert.ok(fs.existsSync(migPath), 'is_admin() fix migration must exist');
   const migContent = fs.readFileSync(migPath, 'utf8');
-  assert.ok(migContent.includes('SELECT 1 FROM administrators'), 'is_admin must query administrators table');
+  assert.ok(
+    migContent.includes('SELECT 1 FROM administrators') || migContent.includes('SELECT 1 FROM public.administrators'),
+    'is_admin must query administrators table'
+  );
   assert.ok(!migContent.includes('SELECT 1 FROM profiles'), 'is_admin must not query profiles table');
   assert.ok(migContent.includes('is_super_admin()'), 'is_super_admin function must be defined');
 });
@@ -500,10 +508,28 @@ test('MFA assurance verification distinguishes aal1 from aal2 requirements', () 
 // -----------------------------------------------------------------------------
 console.log('\n--- SUITE 14: Database Function Search Path Defense ---');
 
-test('Security definer functions explicitly set search_path = public to prevent hijacking', () => {
+test('Security definer functions explicitly set search_path to prevent hijacking', () => {
   const migPath = path.join(__dirname, '../supabase/migrations/20261116000001_fix_is_admin_function.sql');
   const migContent = fs.readFileSync(migPath, 'utf8');
-  assert.ok(migContent.includes("SET search_path = public"), 'SECURITY DEFINER functions must pin search_path = public');
+  assert.ok(
+    migContent.includes("SET search_path = pg_catalog, public, pg_temp") || migContent.includes("SET search_path = public"),
+    'SECURITY DEFINER functions must pin search_path'
+  );
+
+  const mig1Path = path.join(__dirname, '../supabase/migrations/20261117000001_document_administrators_table.sql');
+  const mig1Content = fs.readFileSync(mig1Path, 'utf8');
+  assert.ok(
+    mig1Content.includes("SET search_path = pg_catalog, public, pg_temp"),
+    'Migration 20261117000001 must pin search_path = pg_catalog, public, pg_temp'
+  );
+  assert.ok(
+    mig1Content.includes("REVOKE ALL ON FUNCTION public.is_admin() FROM anon"),
+    'Migration 20261117000001 must revoke is_admin from anon'
+  );
+  assert.ok(
+    mig1Content.includes("GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated"),
+    'Migration 20261117000001 must grant is_admin to authenticated'
+  );
 });
 
 // -----------------------------------------------------------------------------
@@ -623,6 +649,269 @@ test('db-diagnostic verdict distinguishes aadhya_app_user from postgres superuse
   assert.ok(code.includes("isMemberOfAadhyaApp"), 'Must verify membership in aadhya_app role');
   assert.ok(code.includes("PASS"), 'Must produce a PASS verdict for correct configuration');
   assert.ok(code.includes("FAIL"), 'Must produce a FAIL verdict for incorrect configuration');
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 20: ADMIN PASSWORD RESET ENDPOINT SECURITY (BATCH 8)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 20: Admin Password Reset Endpoint Security ---');
+
+test('reset-password API route exists at /api/admin/reset-password', () => {
+  const routePath = path.join(__dirname, '../src/app/api/admin/reset-password/route.ts');
+  assert.ok(fs.existsSync(routePath), 'Admin reset-password API route must exist');
+});
+
+test('reset-password route verifies administrator record before allowing reset', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/reset-password/route.ts'), 'utf8');
+  assert.ok(code.includes('SELECT is_active, role FROM administrators'), 'Must query administrators table');
+  assert.ok(code.includes('is_active === false'), 'Must reject deactivated admin accounts');
+});
+
+test('reset-password route uses Bearer token to validate recovery session', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/reset-password/route.ts'), 'utf8');
+  assert.ok(code.includes('bearer'), 'Must extract and validate Bearer token');
+  assert.ok(code.includes('supabase.auth.getUser(token)'), 'Must verify token with Supabase');
+});
+
+test('reset-password route returns inactive: true specifically for deactivated admins', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/reset-password/route.ts'), 'utf8');
+  assert.ok(code.includes('inactive: true'), 'Must distinguish inactive from unauthorized in response');
+});
+
+test('reset-password route blocks POST, PUT and DELETE (GET-only endpoint)', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/reset-password/route.ts'), 'utf8');
+  assert.ok(code.includes('export async function POST'), 'Must export POST handler');
+  assert.ok(code.includes('export async function PUT'), 'Must export PUT handler');
+  assert.ok(code.includes('export async function DELETE'), 'Must export DELETE handler');
+  assert.ok(code.includes('Method Not Allowed'), 'Non-GET handlers must return 405');
+});
+
+test('reset-password route logs security events to audit trail', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/reset-password/route.ts'), 'utf8');
+  assert.ok(code.includes('logSecurityEvent'), 'Must log reset events to audit trail');
+  assert.ok(code.includes('PASSWORD_RESET_VERIFIED'), 'Must log successful verification');
+  assert.ok(code.includes('PASSWORD_RESET_DENIED'), 'Must log denial events');
+});
+
+test('reset-password page exists at /admin/reset-password', () => {
+  const pagePath = path.join(__dirname, '../src/app/admin/reset-password/page.tsx');
+  assert.ok(fs.existsSync(pagePath), 'Admin reset-password page must exist');
+});
+
+test('reset-password page verifies administrator status before rendering password form', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/admin/reset-password/page.tsx'), 'utf8');
+  assert.ok(code.includes('/api/admin/reset-password'), 'Must call reset-password verification API');
+  assert.ok(code.includes('inactive'), 'Must handle inactive admin state separately');
+  assert.ok(code.includes('supabase.auth.signOut()'), 'Must sign out recovery session for blocked accounts');
+});
+
+test('reset-password page enforces password strength before submission', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/admin/reset-password/page.tsx'), 'utf8');
+  assert.ok(code.includes('newPassword.length < 8'), 'Must enforce minimum 8 characters');
+  assert.ok(code.includes('/[A-Z]/'), 'Must require uppercase letter');
+  assert.ok(code.includes('/[0-9]/'), 'Must require a number');
+  assert.ok(code.includes('newPassword !== confirmPassword'), 'Must validate password confirmation match');
+});
+
+test('reset-password page signs out recovery session after successful password change', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/admin/reset-password/page.tsx'), 'utf8');
+  const signOutAfterUpdate = code.indexOf('supabase.auth.signOut()') > code.indexOf('updateUser');
+  assert.ok(signOutAfterUpdate, 'Must sign out recovery session AFTER successful password update');
+  assert.ok(code.includes("router.replace('/admin/login')"), 'Must redirect to login after reset');
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 21: ADMIN/CUSTOMER PROFILE SEPARATION (BATCH 8)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 21: Strict Admin/Customer Profile Separation ---');
+
+test('admin profile API GET reads phone and avatar exclusively from administrators table', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/profile/route.ts'), 'utf8');
+  assert.ok(
+    code.includes('SELECT id, email, full_name, role, is_active, permissions, phone, avatar, created_at'),
+    'GET must fetch phone and avatar from administrators table'
+  );
+  assert.ok(
+    !code.includes("SELECT phone, avatar FROM profiles"),
+    'GET must NOT read phone/avatar from profiles table'
+  );
+});
+
+test('admin profile API PUT writes exclusively to administrators table (no profiles INSERT)', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/admin/profile/route.ts'), 'utf8');
+  assert.ok(
+    !code.includes('INSERT INTO profiles'),
+    'PUT must NOT insert into profiles table for admin users'
+  );
+  assert.ok(
+    code.includes('UPDATE administrators SET'),
+    'PUT must update administrators table'
+  );
+});
+
+test('customer profile API reads from profiles, not administrators', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/profile/route.ts'), 'utf8');
+  assert.ok(code.includes('FROM profiles'), 'Customer profile route must read from profiles');
+  assert.ok(!code.includes('FROM administrators'), 'Customer profile route must NOT query administrators');
+});
+
+test('migration 20261117000001 documents administrators table with phone and avatar columns', () => {
+  const migPath = path.join(__dirname, '../supabase/migrations/20261117000001_document_administrators_table.sql');
+  assert.ok(fs.existsSync(migPath), 'administrators table documentation migration must exist');
+  const content = fs.readFileSync(migPath, 'utf8');
+  assert.ok(
+    content.includes('CREATE TABLE IF NOT EXISTS administrators') || content.includes('CREATE TABLE IF NOT EXISTS public.administrators'),
+    'Must be idempotent CREATE'
+  );
+  assert.ok(content.includes('ADD COLUMN IF NOT EXISTS phone'), 'Must add phone column');
+  assert.ok(content.includes('ADD COLUMN IF NOT EXISTS avatar'), 'Must add avatar column');
+});
+
+test('migration 20261117000002 migrates admin data and removes admin rows from profiles', () => {
+  const migPath = path.join(__dirname, '../supabase/migrations/20261117000002_admin_profile_separation.sql');
+  assert.ok(fs.existsSync(migPath), 'Admin profile separation migration must exist');
+  const content = fs.readFileSync(migPath, 'utf8');
+  assert.ok(
+    content.includes('UPDATE administrators') || content.includes('UPDATE public.administrators'),
+    'Must migrate phone/avatar to administrators'
+  );
+  assert.ok(
+    content.includes('DELETE FROM profiles') || content.includes('DELETE FROM public.profiles'),
+    'Must remove admin UUIDs from profiles'
+  );
+  assert.ok(content.includes('auth.users(id)'), 'Must re-point user_devices FK to auth.users');
+});
+
+test('migration 20261117000002 adds RLS guard preventing admin UUIDs from getting profile rows', () => {
+  const content = fs.readFileSync(
+    path.join(__dirname, '../supabase/migrations/20261117000002_admin_profile_separation.sql'), 'utf8'
+  );
+  assert.ok(
+    content.includes('profiles_block_admin_uuid_insert') && content.includes('is_administrator_uuid'),
+    'Must add INSERT guard blocking admin UUIDs from profiles via is_administrator_uuid'
+  );
+});
+
+test('migration 20261117000002 includes a rollback script', () => {
+  const content = fs.readFileSync(
+    path.join(__dirname, '../supabase/migrations/20261117000002_admin_profile_separation.sql'), 'utf8'
+  );
+  assert.ok(content.includes('ROLLBACK SCRIPT'), 'Must include rollback instructions');
+  assert.ok(
+    content.includes('INSERT INTO profiles') || content.includes('INSERT INTO public.profiles'),
+    'Rollback must re-insert admin rows'
+  );
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 22: NO HARDCODED EMAIL BYPASS IN ADMIN LAYOUT (BATCH 8)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 22: No Hardcoded Email Authorization Bypass ---');
+
+test('admin layout does NOT contain hardcoded isSuperAdminEmail bypass', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/admin/layout.tsx'), 'utf8');
+  assert.ok(
+    !code.includes('isSuperAdminEmail'),
+    'Layout must NOT contain isSuperAdminEmail hardcoded bypass'
+  );
+  assert.ok(
+    !code.includes('premkarnawat1716@gmail.com'),
+    'Layout must NOT contain hardcoded email grant'
+  );
+  assert.ok(
+    !code.includes('admin@aadhya.co') || code.indexOf('admin@aadhya.co') === -1,
+    'Layout must NOT grant access based on hardcoded admin email'
+  );
+});
+
+test('admin layout authorization relies solely on server-side administrators table check', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/admin/layout.tsx'), 'utf8');
+  assert.ok(code.includes('/api/admin/profile'), 'Layout must verify via /api/admin/profile');
+  assert.ok(
+    code.includes("validRoles.includes(role)"),
+    'Layout must check role returned by server-side API'
+  );
+});
+
+test('admin login page shows forgot password link', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/admin/login/page.tsx'), 'utf8');
+  assert.ok(code.includes('Forgot Password'), 'Login page must show Forgot Password link');
+  assert.ok(code.includes('resetPasswordForEmail'), 'Login page must call resetPasswordForEmail');
+});
+
+test('admin login page has show/hide password toggle', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/admin/login/page.tsx'), 'utf8');
+  assert.ok(code.includes('showPassword'), 'Login page must have showPassword state');
+  assert.ok(code.includes('EyeOff'), 'Login page must import EyeOff icon for password toggle');
+});
+
+test('admin layout exempts reset-password from auth check', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/admin/layout.tsx'), 'utf8');
+  assert.ok(
+    code.includes('/admin/reset-password'),
+    'Layout must exempt /admin/reset-password from auth check'
+  );
+});
+
+// -----------------------------------------------------------------------------
+// SUITE 23: STRICT CUSTOMER AND ADMINISTRATOR SEPARATION (BATCH 8)
+// -----------------------------------------------------------------------------
+console.log('\n--- SUITE 23: Strict Customer and Administrator Account Separation ---');
+
+test('validateUserSession blocks administrator accounts with 403 Forbidden', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/utils/sessionValidation.ts'), 'utf8');
+  assert.ok(code.includes('aadhya:session:admin:'), 'Must check admin session state');
+  assert.ok(code.includes('SELECT id, role, is_active FROM administrators'), 'Must query administrators table');
+  assert.ok(code.includes('status: 403'), 'Must return 403 when user is an administrator');
+  assert.ok(code.includes('isAdmin: true'), 'Must flag isAdmin: true in rejection');
+});
+
+test('Customer reviews API blocks administrators from submitting reviews', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/reviews/route.ts'), 'utf8');
+  assert.ok(code.includes('validateUserSession(request)'), 'POST must call validateUserSession');
+  assert.ok(code.includes('if (!session.valid)'), 'Must enforce session validation in review submission');
+});
+
+test('Customer cart API rejects administrator sessions', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/cart/route.ts'), 'utf8');
+  assert.ok(code.includes('validateUserSession(request)'), 'Cart route must enforce customer session');
+  assert.ok(code.includes('if (!session.valid)'), 'Must reject invalid or admin sessions');
+});
+
+test('Customer wishlist API rejects administrator sessions', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/wishlist/route.ts'), 'utf8');
+  assert.ok(code.includes('validateUserSession(request)'), 'Wishlist route must enforce customer session');
+  assert.ok(code.includes('if (!session.valid)'), 'Must reject invalid or admin sessions');
+});
+
+test('Customer orders API rejects administrator sessions from placing orders', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/orders/route.ts'), 'utf8');
+  assert.ok(code.includes('validateUserSession(request)'), 'Orders route must enforce customer session');
+  assert.ok(code.includes('if (!session.valid)'), 'Must reject invalid or admin sessions');
+});
+
+test('Customer profile API synchronizes verified phone without creating duplicate accounts', () => {
+  const code = fs.readFileSync(path.join(__dirname, '../src/app/api/profile/route.ts'), 'utf8');
+  assert.ok(code.includes('user.phone'), 'Must support user.phone from Supabase Auth');
+  assert.ok(code.includes('phone: profile.phone || user.phone || \'\''), 'Must fallback to user.phone');
+});
+
+test('Migration 20261117000002 applies AS RESTRICTIVE policies across all customer shopping tables', () => {
+  const migPath = path.join(__dirname, '../supabase/migrations/20261117000002_admin_profile_separation.sql');
+  const content = fs.readFileSync(migPath, 'utf8');
+  assert.ok(content.includes('carts_block_admin_uuid'), 'Must define carts_block_admin_uuid policy');
+  assert.ok(content.includes('wishlists_block_admin_uuid'), 'Must define wishlists_block_admin_uuid policy');
+  assert.ok(content.includes('addresses_block_admin_uuid'), 'Must define addresses_block_admin_uuid policy');
+  assert.ok(content.includes('reviews_block_admin_submit'), 'Must define reviews_block_admin_submit policy');
+  assert.ok(content.includes('orders_block_admin_customer_insert'), 'Must define orders_block_admin_customer_insert policy');
+  assert.ok(content.includes('AS RESTRICTIVE'), 'Must use AS RESTRICTIVE to prevent permissive override');
+});
+
+test('Public product browsing routes do not enforce user session validation', () => {
+  const prodCode = fs.readFileSync(path.join(__dirname, '../src/app/api/products/route.ts'), 'utf8');
+  assert.ok(!prodCode.includes('validateUserSession'), 'Products catalog must remain open to public browsing');
+  const catCode = fs.readFileSync(path.join(__dirname, '../src/app/api/categories/route.ts'), 'utf8');
+  assert.ok(!catCode.includes('validateUserSession'), 'Categories catalog must remain open to public browsing');
 });
 
 console.log('\n====================================================');

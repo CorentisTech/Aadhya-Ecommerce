@@ -1,4 +1,43 @@
-import { Product } from '@/data/mockData';
+import { Product, PRODUCTS, SHOWCASE_MOCK_MODE } from '@/data/mockData';
+
+function getMockProducts(params: {
+  department?: 'fashion' | 'numismatics';
+  isHero?: boolean;
+  isBestseller?: boolean;
+  limit?: number;
+  search?: string;
+  category?: string;
+}): Product[] {
+  let list = [...PRODUCTS];
+  if (params.department) {
+    list = list.filter((p) => p.department === params.department);
+  }
+  if (params.isHero !== undefined) {
+    list = list
+      .filter((p) => Boolean(p.isHero) === params.isHero)
+      .sort((a, b) => (a.heroOrder ?? 999) - (b.heroOrder ?? 999));
+  }
+  if (params.isBestseller !== undefined) {
+    list = list.filter((p) => Boolean(p.bestseller || p.isBestseller) === params.isBestseller);
+  }
+  if (params.category) {
+    const cat = params.category.toLowerCase();
+    list = list.filter((p) => p.category.toLowerCase().includes(cat));
+  }
+  if (params.search) {
+    const q = params.search.toLowerCase();
+    list = list.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q)
+    );
+  }
+  if (params.limit) {
+    list = list.slice(0, params.limit);
+  }
+  return list;
+}
 
 // Helper to convert DB product format to mockData format
 function mapDbProductToFrontend(dbProduct: any): Product {
@@ -42,6 +81,10 @@ export async function fetchProducts(params: {
   search?: string;
   category?: string;
 }): Promise<Product[]> {
+  if (SHOWCASE_MOCK_MODE) {
+    return getMockProducts(params);
+  }
+
   try {
     const urlParams = new URLSearchParams();
     if (params.department) urlParams.append('department', params.department);
@@ -54,16 +97,16 @@ export async function fetchProducts(params: {
     const res = await fetch(`/api/products?${urlParams.toString()}`);
     if (!res.ok) {
       console.warn('Products API returned non-OK status:', res.status);
-      return [];
+      return getMockProducts(params);
     }
     const data = await res.json();
     
-    if (data.data && Array.isArray(data.data)) {
+    if (data.data && Array.isArray(data.data) && data.data.length > 0) {
       return data.data.map(mapDbProductToFrontend);
     }
-    return [];
+    return getMockProducts(params);
   } catch (error) {
     console.error('Error fetching real products:', error);
-    return [];
+    return getMockProducts(params);
   }
 }

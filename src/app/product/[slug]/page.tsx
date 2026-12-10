@@ -3,7 +3,7 @@
 import React, { use, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
-import { PRODUCTS, Product, SizeGuideItem } from '@/data/mockData';
+import { PRODUCTS, Product, SizeGuideItem, SHOWCASE_MOCK_MODE } from '@/data/mockData';
 import { fetchProducts } from '@/services/productService';
 import { 
   Heart, 
@@ -63,6 +63,12 @@ export default function ProductDetailPage({ params }: PageProps) {
   }, []);
 
   useEffect(() => {
+    if (SHOWCASE_MOCK_MODE && staticProduct) {
+      setProduct(staticProduct);
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
     fetch(`/api/products/${encodeURIComponent(slug)}`)
       .then(res => res.json())

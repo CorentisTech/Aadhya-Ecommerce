@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, Sparkles, Heart } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { fetchProducts } from '../../services/productService';
 import { motion } from 'framer-motion';
 
 interface HeroCardItem {
@@ -38,38 +39,28 @@ export const Hero: React.FC = () => {
 
   const [cards, setCards] = useState<HeroCardItem[]>([]);
 
-  // Dynamically load products from database — NO static/mock fallback
+  // Dynamically load products via productService (uses showcase mock data when SHOWCASE_MOCK_MODE is enabled)
   useEffect(() => {
-    // First try hero products, then fall back to all fashion products
     const fetchHeroData = async () => {
       try {
-        // Try hero products first
-        let res = await fetch('/api/products?is_hero=true&department=fashion');
-        let result = await res.json();
-        let items = result?.data || [];
-
-        // If no hero products, fetch all fashion products
+        let items = await fetchProducts({ department: 'fashion', isHero: true });
         if (!Array.isArray(items) || items.length === 0) {
-          res = await fetch('/api/products?department=fashion&limit=8');
-          result = await res.json();
-          items = result?.data || [];
+          items = await fetchProducts({ department: 'fashion', limit: 8 });
         }
 
         if (Array.isArray(items) && items.length > 0) {
-          const dynamicCards: HeroCardItem[] = items.map((p: any, idx: number) => {
+          const dynamicCards: HeroCardItem[] = items.map((p, idx) => {
             const preset = editorialPresets[idx % editorialPresets.length];
-            const primaryMedia = p.product_media?.find((m: any) => m.is_primary)?.media_url 
-              || p.product_media?.[0]?.media_url 
-              || '/images/placeholder.jpg';
-            const categoryName = p.categories?.name || '';
-            
+            const primaryMedia = p.image || p.images?.[0] || '/images/placeholder.jpg';
+            const categoryName = p.category || '';
+
             return {
               id: p.id,
-              slug: p.slug || p.product_no || p.id,
+              slug: p.slug || p.name.toLowerCase().replace(/ /g, '-') || p.id,
               name: p.name,
-              productNo: p.product_no || `FP-${idx + 100}`,
-              price: Number(p.base_price) || 0,
-              mrp: Number(p.base_mrp) || 0,
+              productNo: p.productNo || `FP-${idx + 100}`,
+              price: Number(p.price) || 0,
+              mrp: Number(p.mrp) || 0,
               editorialTitle: preset.editorialTitle,
               editorialScript: preset.editorialScript,
               editorialSubtitle: categoryName ? `${categoryName.toUpperCase()} • AADHYA COLLECTION` : preset.editorialSubtitle,
