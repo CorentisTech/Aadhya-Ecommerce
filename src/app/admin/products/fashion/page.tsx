@@ -39,6 +39,24 @@ export default function FashionProductsPage() {
     fetchProducts();
   };
 
+  const handleToggleLive = async (id: string, currentActive: boolean) => {
+    try {
+      const res = await fetch(`/api/admin/products/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_active: !currentActive }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        fetchProducts();
+      } else {
+        alert(data.error || 'Failed to update product status');
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const handleArchive = async (id: string, name: string) => {
     if (!confirm(`Are you sure you want to archive "${name}"? It will be hidden from the storefront.`)) return;
     try {
@@ -113,15 +131,23 @@ export default function FashionProductsPage() {
 
       {/* Search & Status Filter */}
       <div className="flex flex-col sm:flex-row gap-3">
-        <form onSubmit={handleSearch} className="flex-1 relative">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by product name, product #, category or fabric..."
-            className="w-full bg-white border border-gray-200 pl-10 pr-4 py-2.5 rounded-2xl text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#cca05b]"
-          />
+        <form onSubmit={handleSearch} className="flex-1 relative flex gap-2">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search by product name, product #, category or fabric..."
+              className="w-full bg-white border border-gray-200 pl-10 pr-4 py-2.5 rounded-2xl text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#cca05b]"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-4 py-2.5 bg-[#181818] text-white text-xs font-bold rounded-2xl hover:bg-black transition-colors cursor-pointer"
+          >
+            Search
+          </button>
         </form>
 
         <div className="flex items-center space-x-2 bg-white p-1 rounded-2xl border border-gray-200 text-xs font-bold text-gray-600">
@@ -135,13 +161,13 @@ export default function FashionProductsPage() {
             onClick={() => { setStatus('active'); setPagination(p => ({ ...p, page: 1 })); }}
             className={`px-3 py-1.5 rounded-xl transition-all ${status === 'active' ? 'bg-[#cca05b] text-[#15171c]' : 'hover:text-black'}`}
           >
-            Active
+            Live
           </button>
           <button
             onClick={() => { setStatus('archived'); setPagination(p => ({ ...p, page: 1 })); }}
             className={`px-3 py-1.5 rounded-xl transition-all ${status === 'archived' ? 'bg-[#cca05b] text-[#15171c]' : 'hover:text-black'}`}
           >
-            Archived
+            In Inventory
           </button>
         </div>
       </div>
@@ -226,11 +252,18 @@ export default function FashionProductsPage() {
                       </span>
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
-                        p.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-600'
-                      }`}>
-                        {p.is_active ? 'Active' : 'Archived'}
-                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleLive(p.id, Boolean(p.is_active))}
+                        title={p.is_active ? 'Click to move to Inventory' : 'Click to Go Live'}
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase cursor-pointer transition-colors ${
+                          p.is_active
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                            : 'bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100'
+                        }`}
+                      >
+                        {p.is_active ? 'Live' : 'In Inventory'}
+                      </button>
                     </td>
                     <td className="py-3.5 px-4">
                       {p.is_hero ? (

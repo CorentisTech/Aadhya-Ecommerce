@@ -32,6 +32,7 @@ import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createClient } from '@/utils/supabase/client';
 import { getDeviceId, getDeviceName } from '@/utils/device';
+import { saveVisitorIdentity } from '@/lib/cookieConsent';
 
 interface OrderItem {
   id: string;
@@ -285,6 +286,7 @@ export default function AccountPage() {
     }
 
     setIsAuthLoading(true);
+    saveVisitorIdentity({ email: authEmail.trim().toLowerCase() });
     try {
       const supabase = createClient();
       const { error } = await supabase.auth.signInWithOtp({
@@ -311,6 +313,10 @@ export default function AccountPage() {
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
+    if (!consentAccepted) {
+      setAuthError('Please agree to the Terms of Use & Privacy Policy and confirm you are above 18 years old.');
+      return;
+    }
     const cleanCode = authOtp.trim();
     if (!cleanCode || cleanCode.length < 4) {
       setAuthError('Please enter the verification code sent to your email.');
@@ -318,6 +324,7 @@ export default function AccountPage() {
     }
 
     setIsAuthLoading(true);
+    saveVisitorIdentity({ email: authEmail.trim().toLowerCase() });
     try {
       const supabase = createClient();
       const { data, error } = await supabase.auth.verifyOtp({
@@ -484,9 +491,39 @@ export default function AccountPage() {
                 />
               </div>
 
+              <label className="flex items-start gap-2.5 text-[11px] text-[#5B5046] leading-relaxed cursor-pointer select-none pt-1">
+                <input
+                  type="checkbox"
+                  checked={consentAccepted}
+                  onChange={(e) => setConsentAccepted(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[#181818] rounded cursor-pointer shrink-0"
+                />
+                <span>
+                  By continuing, I agree to the{' '}
+                  <a
+                    href="/terms-and-conditions"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline font-bold text-[#181818] hover:text-[#996522]"
+                  >
+                    Terms of Use
+                  </a>{' '}
+                  &amp;{' '}
+                  <a
+                    href="/privacy-policy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline font-bold text-[#181818] hover:text-[#996522]"
+                  >
+                    Privacy Policy
+                  </a>{' '}
+                  and I am above 18 years old.
+                </span>
+              </label>
+
               <button
                 type="submit"
-                disabled={isAuthLoading}
+                disabled={isAuthLoading || !consentAccepted}
                 className="w-full py-3.5 bg-[#181818] text-[#FAF7F2] hover:bg-black rounded-2xl text-xs font-bold tracking-widest uppercase transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 {isAuthLoading ? (

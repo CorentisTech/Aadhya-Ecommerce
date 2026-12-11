@@ -6,6 +6,9 @@ import { Cookie, RefreshCcw, Eye, ShoppingCart, CheckCircle2, XCircle, Clock } f
 interface CookieEventRow {
   id: string;
   visitor_id: string;
+  visitor_name?: string | null;
+  visitor_email?: string | null;
+  visitor_phone?: string | null;
   consent_status: string;
   event_type: string;
   product_id: string | null;
@@ -191,6 +194,7 @@ export default function AdminCookieAnalyticsPage() {
               <thead>
                 <tr className="border-b border-gray-100 bg-gray-50/70">
                   <th className="px-4 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-wider">Date &amp; Time</th>
+                  <th className="px-4 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-wider">Visitor / Contact</th>
                   <th className="px-4 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-wider">Event</th>
                   <th className="px-4 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-wider">Product / Page</th>
                   <th className="px-4 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-wider">Price</th>
@@ -207,6 +211,14 @@ export default function AdminCookieAnalyticsPage() {
                         <Clock className="w-3 h-3 text-gray-400" />
                         {formatDateTime(ev.created_at)}
                       </span>
+                    </td>
+                    <td className="px-4 py-3 text-[11px]">
+                      <div className="font-bold text-gray-900">
+                        {ev.visitor_name || 'Guest Visitor'}
+                      </div>
+                      <div className="text-[10px] text-gray-500">
+                        {ev.visitor_email || 'No email'} {ev.visitor_phone ? `• ${ev.visitor_phone}` : ''}
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       <span className="px-2 py-0.5 rounded-lg bg-gray-100 text-gray-800 text-[10px] font-bold uppercase">

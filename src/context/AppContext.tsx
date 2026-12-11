@@ -5,7 +5,7 @@ import { Product } from '../data/mockData';
 import { useRouter, usePathname } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
 import { getDeviceId, getDeviceName } from '@/utils/device';
-import { trackCookieEvent } from '@/lib/cookieConsent';
+import { trackCookieEvent, saveVisitorIdentity } from '@/lib/cookieConsent';
 
 export type PageType = 'home' | 'numismatics' | 'wishlist' | 'checkout' | 'account';
 
@@ -156,6 +156,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (profileRes.ok && profileData?.user) {
           setUser(profileData.user);
           setIsLoggedIn(true);
+          saveVisitorIdentity({
+            name: `${profileData.user.firstName || ''} ${profileData.user.lastName || ''}`.trim(),
+            email: profileData.user.email || '',
+            phone: profileData.user.phone || '',
+          });
         }
       }
 

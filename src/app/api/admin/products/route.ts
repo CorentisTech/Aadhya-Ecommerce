@@ -179,6 +179,7 @@ export async function POST(request: Request) {
       is_bestseller = false,
       is_hero = false,
       hero_order = 0,
+      is_active = true,
       return_policy,
       visual_type,
       visual_color,
@@ -207,7 +208,7 @@ export async function POST(request: Request) {
         id, product_no, name, slug, category_id, department, description,
         base_price, base_mrp, base_discount, is_bestseller, is_hero, hero_order, return_policy,
         visual_type, visual_color, visual_pattern, is_active
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, true)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
       RETURNING *
     `;
     const productResult = await client.query(insertProductSql, [
@@ -227,7 +228,8 @@ export async function POST(request: Request) {
       return_policy || '',
       visual_type || (department === 'fashion' ? 'dress' : 'coin'),
       visual_color || '',
-      visual_pattern || ''
+      visual_pattern || '',
+      Boolean(is_active)
     ]);
 
     // 2. Insert Domain-specific Details

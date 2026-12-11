@@ -53,6 +53,7 @@ function CreateProductContent() {
   const [length, setLength] = useState('');
   const [packOf, setPackOf] = useState('1');
   const [returnTime, setReturnTime] = useState('7 Days');
+  const [isActive, setIsActive] = useState(true);
 
   // Fashion Multi-Color Variants
   interface ColorVariant {
@@ -161,6 +162,7 @@ function CreateProductContent() {
         is_bestseller: isBestseller,
         is_hero: isHero,
         hero_order: Number(heroOrder) || 0,
+        is_active: isActive,
         return_policy: returnPolicy,
         media: mainImageUrl.trim() ? [{ media_url: mainImageUrl.trim(), is_primary: true }] : []
       };
@@ -807,21 +809,57 @@ function CreateProductContent() {
       )}
 
       {/* Save Submission Bar */}
-      <div className="flex items-center justify-end space-x-3 pt-4">
-        <Link
-          href={department === 'fashion' ? '/admin/products/fashion' : '/admin/products/numismatics'}
-          className="px-5 py-3 rounded-2xl bg-gray-100 text-gray-700 font-bold text-xs hover:bg-gray-200 transition-colors"
-        >
-          Cancel
-        </Link>
-        <button
-          type="submit"
-          disabled={submitting}
-          className="inline-flex items-center space-x-2 px-8 py-3 bg-[#cca05b] text-[#15171c] font-black text-xs rounded-2xl shadow-md hover:bg-[#d8ae69] transition-all disabled:opacity-50"
-        >
-          <Save className="w-4 h-4" />
-          <span>{submitting ? 'Saving to Database...' : 'Publish Product to Store'}</span>
-        </button>
+      <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider mr-1">
+            Visibility:
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsActive(true)}
+            className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+              isActive
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-300 shadow-xs'
+                : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
+            }`}
+          >
+            Go Live on Storefront
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsActive(false)}
+            className={`px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+              !isActive
+                ? 'bg-amber-50 text-amber-800 border-amber-300 shadow-xs'
+                : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
+            }`}
+          >
+            Keep in Inventory (Draft)
+          </button>
+        </div>
+
+        <div className="flex items-center justify-end space-x-3">
+          <Link
+            href={department === 'fashion' ? '/admin/products/fashion' : '/admin/products/numismatics'}
+            className="px-5 py-3 rounded-2xl bg-gray-100 text-gray-700 font-bold text-xs hover:bg-gray-200 transition-colors"
+          >
+            Cancel
+          </Link>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="inline-flex items-center space-x-2 px-8 py-3 bg-[#cca05b] text-[#15171c] font-black text-xs rounded-2xl shadow-md hover:bg-[#d8ae69] transition-all disabled:opacity-50 cursor-pointer"
+          >
+            <Save className="w-4 h-4" />
+            <span>
+              {submitting
+                ? 'Saving to Database...'
+                : isActive
+                ? 'Publish Live to Store'
+                : 'Save to Inventory'}
+            </span>
+          </button>
+        </div>
       </div>
     </form>
   );

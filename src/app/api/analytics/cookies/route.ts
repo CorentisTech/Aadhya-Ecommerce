@@ -16,6 +16,9 @@ async function ensureCookieEventsTable() {
     CREATE TABLE IF NOT EXISTS visitor_cookie_events (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       visitor_id VARCHAR(120) NOT NULL,
+      visitor_name VARCHAR(200),
+      visitor_email VARCHAR(255),
+      visitor_phone VARCHAR(50),
       consent_status VARCHAR(30) NOT NULL DEFAULT 'accepted',
       event_type VARCHAR(50) NOT NULL,
       product_id VARCHAR(120),
@@ -27,6 +30,12 @@ async function ensureCookieEventsTable() {
       page_path VARCHAR(255),
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
+  `);
+  await queryDb(`
+    ALTER TABLE visitor_cookie_events
+      ADD COLUMN IF NOT EXISTS visitor_name VARCHAR(200),
+      ADD COLUMN IF NOT EXISTS visitor_email VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS visitor_phone VARCHAR(50)
   `);
 }
 
@@ -52,6 +61,9 @@ export async function GET(request: Request) {
       SELECT
         id,
         visitor_id,
+        visitor_name,
+        visitor_email,
+        visitor_phone,
         consent_status,
         event_type,
         product_id,
@@ -105,6 +117,9 @@ export async function POST(request: Request) {
     await queryDb(
       `INSERT INTO visitor_cookie_events (
         visitor_id,
+        visitor_name,
+        visitor_email,
+        visitor_phone,
         consent_status,
         event_type,
         product_id,
@@ -114,9 +129,12 @@ export async function POST(request: Request) {
         cart_count,
         cart_total,
         page_path
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
       [
         String(body?.visitorId || 'anon').slice(0, 120),
+        body?.visitorName ? String(body.visitorName).slice(0, 200) : null,
+        body?.visitorEmail ? String(body.visitorEmail).slice(0, 255) : null,
+        body?.visitorPhone ? String(body.visitorPhone).slice(0, 50) : null,
         consentStatus,
         eventType,
         body?.productId ? String(body.productId).slice(0, 120) : null,

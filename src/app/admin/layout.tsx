@@ -22,7 +22,8 @@ import {
   Sun,
   Moon,
   ChevronDown,
-  Cookie
+  Cookie,
+  RefreshCw
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createClient } from '@/utils/supabase/client';
@@ -52,6 +53,7 @@ export default function AdminLayout({
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   // Pages that render without the admin chrome and without an auth check
   const isLoginPage =
@@ -430,7 +432,25 @@ export default function AdminLayout({
           : 'bg-[#fbf9f5] text-[#1a1f36]'
       }`} data-theme={themeMode}>
         <div className="w-full max-w-[1600px] mx-auto flex-1">
-          {children}
+          <div className="flex items-center justify-end mb-3">
+            <button
+              type="button"
+              onClick={() => {
+                setRefreshTick((t) => t + 1);
+                router.refresh();
+              }}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold border shadow-xs transition-all cursor-pointer ${
+                themeMode === 'dark'
+                  ? 'bg-[#1a1d27] border-white/10 text-gray-200 hover:bg-white/10'
+                  : 'bg-white border-[#ece4d5] text-gray-700 hover:bg-gray-50'
+              }`}
+              title="Instant Refresh"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-[#cca05b]" />
+              <span>Refresh</span>
+            </button>
+          </div>
+          <div key={refreshTick}>{children}</div>
         </div>
       </main>
     </div>

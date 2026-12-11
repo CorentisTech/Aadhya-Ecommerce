@@ -10,6 +10,48 @@ export interface CookieConsentPreferences {
 const CONSENT_COOKIE_NAME = 'aadhya_cookie_consent';
 const CONSENT_STORAGE_KEY = 'aadhya_cookie_consent_v1';
 const VISITOR_COOKIE_NAME = 'aadhya_analytics_id';
+const VISITOR_IDENTITY_COOKIE = 'aadhya_visitor_identity';
+const VISITOR_IDENTITY_STORAGE = 'aadhya_visitor_identity_v1';
+
+export interface VisitorIdentity {
+  name?: string;
+  email?: string;
+  phone?: string;
+}
+
+export function saveVisitorIdentity(identity: VisitorIdentity) {
+  if (typeof window === 'undefined') return;
+  const existing = getVisitorIdentity();
+  const merged: VisitorIdentity = {
+    name: identity.name?.trim() || existing.name || '',
+    email: identity.email?.trim() || existing.email || '',
+    phone: identity.phone?.trim() || existing.phone || '',
+  };
+  try {
+    window.localStorage.setItem(VISITOR_IDENTITY_STORAGE, JSON.stringify(merged));
+    if (hasAnalyticsConsent()) {
+      setBrowserCookie(VISITOR_IDENTITY_COOKIE, JSON.stringify(merged), 365);
+    }
+  } catch {}
+}
+
+export function getVisitorIdentity(): VisitorIdentity {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw =
+      getBrowserCookie(VISITOR_IDENTITY_COOKIE) ||
+      window.localStorage.getItem(VISITOR_IDENTITY_STORAGE);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        name: parsed.name || '',
+        email: parsed.email || '',
+        phone: parsed.phone || '',
+      };
+    }
+  } catch {}
+  return {};
+}
 
 function setBrowserCookie(name: string, value: string, days: number) {
   if (typeof document === 'undefined') return;
@@ -102,12 +144,22 @@ export function saveCookieConsent(prefs: { analytics: boolean; functional: boole
   // Record consent choice (essential audit event, no product tracking if declined)
   if (typeof window !== 'undefined') {
     const status = full.analytics ? 'accepted' : 'declined';
+    const identity = full.analytics ? getVisitorIdentity() : {};
+    if (full.analytics && (identity.name || identity.email || identity.phone)) {
+      setBrowserCookie(VISITOR_IDENTITY_COOKIE, JSON.stringify(identity), 365);
+    } else if (!full.analytics) {
+      deleteBrowserCookie(VISITOR_IDENTITY_COOKIE);
+    }
+
     fetch('/api/analytics/cookies', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       keepalive: true,
       body: JSON.stringify({
         visitorId: full.analytics ? getOrCreateVisitorId() : 'declined_visitor',
+        visitorName: identity.name || null,
+        visitorEmail: identity.email || null,
+        visitorPhone: identity.phone || null,
         consentStatus: status,
         eventType: full.analytics ? 'consent_accepted' : 'consent_declined',
         pagePath: window.location.pathname,
@@ -145,6 +197,7 @@ export function trackCookieEvent(payload: CookieTrackPayload) {
   if (window.location.pathname.startsWith('/admin')) return;
 
   const visitorId = getOrCreateVisitorId();
+  const identity = getVisitorIdentity();
   if (payload.department && hasFunctionalConsent()) {
     setBrowserCookie('aadhya_last_dept', payload.department, 180);
   }
@@ -155,6 +208,9 @@ export function trackCookieEvent(payload: CookieTrackPayload) {
     keepalive: true,
     body: JSON.stringify({
       visitorId,
+      visitorName: identity.name || null,
+      visitorEmail: identity.email || null,
+      visitorPhone: identity.phone || null,
       consentStatus: 'accepted',
       eventType: payload.eventType,
       productId: payload.productId || null,
