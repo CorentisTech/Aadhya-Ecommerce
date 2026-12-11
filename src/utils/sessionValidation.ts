@@ -119,6 +119,7 @@ export async function validateUserSession(request: Request) {
 export async function validateAdminSession(request?: Request) {
   const supabase = await createClient();
   let user: any = null;
+  let verifiedToken: string | null = null;
 
   // 1. Try Bearer token from request Authorization header if present
   if (request) {
@@ -128,7 +129,10 @@ export async function validateAdminSession(request?: Request) {
       if (token) {
         try {
           const { data, error } = await supabase.auth.getUser(token);
-          if (data?.user && !error) user = data.user;
+          if (data?.user && !error) {
+            user = data.user;
+            verifiedToken = token;
+          }
         } catch {}
       }
     }
@@ -142,6 +146,28 @@ export async function validateAdminSession(request?: Request) {
 
   if (!user) {
     return { valid: false, error: 'Unauthorized', status: 401 } as const;
+  }
+
+  // Extract authoritative MFA Assurance Level (aal1 / aal2) from verified JWT or session
+  let aal: string | undefined;
+  if (verifiedToken) {
+    try {
+      const parts = verifiedToken.split('.');
+      if (parts.length === 3) {
+        const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+        if (payload?.aal === 'aal1' || payload?.aal === 'aal2') {
+          aal = payload.aal;
+        }
+      }
+    } catch {}
+  }
+  if (!aal) {
+    try {
+      const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (aalData?.currentLevel) {
+        aal = aalData.currentLevel;
+      }
+    } catch {}
   }
 
   const userEmail = (user.email || '').toLowerCase().trim();
@@ -185,7 +211,7 @@ export async function validateAdminSession(request?: Request) {
       return { valid: false, error: 'Insufficient admin permissions', status: 403 } as const;
     }
 
-    return { valid: true, user, role } as const;
+    return { valid: true, user, role, aal } as const;
   } catch (err) {
     console.error('Admin validation error:', err);
     return { valid: false, error: 'Internal error during validation', status: 500 } as const;

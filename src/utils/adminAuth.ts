@@ -52,7 +52,7 @@ export async function requireAdmin(request: Request, resource?: string): Promise
   }
 
   // Check Multi-Factor Authentication (MFA) Assurance Level
-  const sessionAal = (session as any).aal || (session.user as any)?.app_metadata?.aal || request.headers.get('x-mfa-aal') || undefined;
+  const sessionAal = (session as any).aal || (session.user as any)?.app_metadata?.aal || undefined;
   const mfaResult = verifyAdminMfaAssurance(session.user, session.role, sessionAal);
   if (!mfaResult.compliant) {
     logSecurityEvent({
