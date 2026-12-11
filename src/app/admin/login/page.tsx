@@ -39,9 +39,6 @@ export default function AdminLoginPage() {
     try {
       const supabase = createClient();
 
-      // Clean up any stale or customer session first
-      await supabase.auth.signOut().catch(() => {});
-
       const cleanEmail = email.trim().toLowerCase();
       const { data, error: authError } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
@@ -88,7 +85,7 @@ export default function AdminLoginPage() {
           : 'dev_' + Date.now());
       localStorage.setItem('aadhya_device_id', deviceId);
 
-      await fetch('/api/auth/device', {
+      fetch('/api/auth/device', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
