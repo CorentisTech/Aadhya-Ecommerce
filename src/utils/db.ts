@@ -13,18 +13,51 @@ function getSslConfig() {
   return { rejectUnauthorized: false };
 }
 
+/**
+ * Normalizes a PostgreSQL connection string by stripping quotes/whitespace and
+ * safely percent-encoding passwords that contain unencoded special characters
+ * (such as @, #, ?, /) which otherwise cause `new URL()` in pg to throw Invalid URL.
+ */
+function sanitizeConnectionString(raw: string): string {
+  let clean = raw.trim();
+  if (
+    (clean.startsWith('"') && clean.endsWith('"')) ||
+    (clean.startsWith("'") && clean.endsWith("'"))
+  ) {
+    clean = clean.slice(1, -1).trim();
+  }
+
+  try {
+    new URL(clean);
+    return clean;
+  } catch {
+    const match = clean.match(/^(postgres(?:ql)?:\/\/)([^:]+):(.+)@([^@/?#]+(?::\d+)?(?:[/?#].*)?)$/i);
+    if (match) {
+      const [, scheme, user, rawPass, hostAndRest] = match;
+      let decodedPass = rawPass;
+      try {
+        decodedPass = decodeURIComponent(rawPass);
+      } catch {
+        // rawPass wasn't percent-encoded; use as-is
+      }
+      return `${scheme}${user}:${encodeURIComponent(decodedPass)}@${hostAndRest}`;
+    }
+    return clean;
+  }
+}
+
 export function getCleanConnectionString(): string {
   const conn = process.env.DATABASE_URL?.trim();
   if (!conn) {
     throw new Error('DATABASE_URL environment variable is missing. Please set DATABASE_URL in your server environment.');
   }
-  return conn;
+  return sanitizeConnectionString(conn);
 }
 
 export function getAppConnectionString(): string {
   const appConn = process.env.DATABASE_URL_APP?.trim();
   if (appConn) {
-    return appConn;
+    return sanitizeConnectionString(appConn);
   }
   if (process.env.REQUIRE_RESTRICTED_APP_DB === 'true' || process.env.STRICT_DB_ROLE === 'true') {
     throw new Error('[CRITICAL_SECURITY_CONFIG] DATABASE_URL_APP is strictly required for application queries in this environment.');
@@ -34,7 +67,7 @@ export function getAppConnectionString(): string {
   if (!rootConn) {
     throw new Error('Neither DATABASE_URL_APP nor DATABASE_URL is set in your server environment.');
   }
-  return rootConn;
+  return sanitizeConnectionString(rootConn);
 }
 
 export function getDbPool(): Pool {
