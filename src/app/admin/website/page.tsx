@@ -10,6 +10,7 @@ export default function WebsiteCMSPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Settings
   const [brandName, setBrandName] = useState('AADHYA');
@@ -112,6 +113,7 @@ export default function WebsiteCMSPage() {
     e.preventDefault();
     setSaving(true);
     setSavedSuccess(false);
+    setSaveError(null);
 
     try {
       const res = await fetch(`/api/admin/website?site=${activeSite}`, {
@@ -135,12 +137,15 @@ export default function WebsiteCMSPage() {
         })
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         setSavedSuccess(true);
         setTimeout(() => setSavedSuccess(false), 3000);
+      } else {
+        setSaveError(data.error || 'Failed to save website configuration.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setSaveError(err?.message || 'Network error while saving website configuration.');
     } finally {
       setSaving(false);
     }
@@ -318,6 +323,13 @@ export default function WebsiteCMSPage() {
           </button>
         ))}
       </div>
+
+      {/* Save Error Banner */}
+      {saveError && (
+        <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
+          {saveError}
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex items-center space-x-2 bg-white p-1 rounded-2xl border border-gray-200 text-xs font-bold text-gray-600">

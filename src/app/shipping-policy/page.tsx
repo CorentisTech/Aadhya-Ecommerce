@@ -10,8 +10,14 @@ export default async function ShippingPolicyPage({ searchParams }: { searchParam
   const siteId = params?.site === 'coins' ? 'coins' : 'fashion';
 
   try {
-    const rows = await queryAppDb('SELECT shipping_policy FROM website_settings WHERE id = $1', [siteId]);
-    content = rows && rows.length > 0 ? rows[0].shipping_policy : '';
+    const rows = await queryAppDb(
+      `SELECT shipping_policy FROM website_settings
+       WHERE id IN ($1, 'fashion', 'default')
+       ORDER BY CASE WHEN id = $1 THEN 1 WHEN id = 'fashion' THEN 2 ELSE 3 END`,
+      [siteId]
+    );
+    const match = rows?.find((r: any) => typeof r.shipping_policy === 'string' && r.shipping_policy.trim().length > 0);
+    content = match ? match.shipping_policy : '';
   } catch (error) {
     console.error('Failed to load Shipping Policy:', error);
   }

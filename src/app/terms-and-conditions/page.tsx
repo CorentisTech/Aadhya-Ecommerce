@@ -9,8 +9,14 @@ export default async function TermsAndConditionsPage({ searchParams }: { searchP
   const siteId = params?.site === 'coins' ? 'coins' : 'fashion';
 
   try {
-    const rows = await queryAppDb('SELECT terms_conditions FROM website_settings WHERE id = $1', [siteId]);
-    content = rows && rows.length > 0 ? rows[0].terms_conditions : '';
+    const rows = await queryAppDb(
+      `SELECT terms_conditions FROM website_settings
+       WHERE id IN ($1, 'fashion', 'default')
+       ORDER BY CASE WHEN id = $1 THEN 1 WHEN id = 'fashion' THEN 2 ELSE 3 END`,
+      [siteId]
+    );
+    const match = rows?.find((r: any) => typeof r.terms_conditions === 'string' && r.terms_conditions.trim().length > 0);
+    content = match ? match.terms_conditions : '';
   } catch (error) {
     console.error('Failed to load Terms & Conditions:', error);
   }

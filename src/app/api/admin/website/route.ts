@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { queryDb } from '@/utils/db';
-import { invalidateCachePattern } from '@/lib/cache';
+import { invalidateCache, invalidateCachePattern, CacheKeys } from '@/lib/cache';
 import { requireAdmin } from '@/utils/adminAuth';
 import { redis } from '@/lib/redis';
 
@@ -57,27 +57,81 @@ export async function PUT(request: Request) {
       is_maintenance
     } = body;
 
+    // 0. Ensure target site row exists before updating
+    await queryDb(
+      `INSERT INTO website_settings (id, brand_name, contact_email, contact_phone, contact_address)
+       VALUES ($1, COALESCE($2, 'AADHYA'), COALESCE($3, 'support@aadhya.co'), COALESCE($4, '+91 92847 77145'), COALESCE($5, 'Heritage Boulevard, Mumbai, India'))
+       ON CONFLICT (id) DO NOTHING`,
+      [site, brand_name || null, contact_email || null, contact_phone || null, contact_address || null]
+    );
+
     // 1. Update Common Fields across ALL sites
-    await queryDb(`
-      UPDATE website_settings
-      SET 
-        brand_name = COALESCE($1, brand_name),
-        logo_url = COALESCE($2, logo_url),
-        contact_email = COALESCE($3, contact_email),
-        contact_phone = COALESCE($4, contact_phone),
-        contact_address = COALESCE($5, contact_address),
-        social_links = COALESCE($6, social_links),
-        is_maintenance = COALESCE($7, is_maintenance),
-        updated_at = NOW()
-    `, [
-      brand_name,
-      logo_url,
-      contact_email,
-      contact_phone,
-      contact_address,
-      social_links ? JSON.stringify(social_links) : null,
-      is_maintenance !== undefined ? Boolean(is_maintenance) : null
-    ]);
+    if (is_maintenance !== undefined) {
+      try {
+        await queryDb(`
+          UPDATE website_settings
+          SET 
+            brand_name = COALESCE($1, brand_name),
+            logo_url = COALESCE($2, logo_url),
+            contact_email = COALESCE($3, contact_email),
+            contact_phone = COALESCE($4, contact_phone),
+            contact_address = COALESCE($5, contact_address),
+            social_links = COALESCE($6, social_links),
+            is_maintenance = COALESCE($7, is_maintenance),
+            updated_at = NOW()
+        `, [
+          brand_name,
+          logo_url,
+          contact_email,
+          contact_phone,
+          contact_address,
+          social_links ? JSON.stringify(social_links) : null,
+          Boolean(is_maintenance)
+        ]);
+      } catch (colErr: any) {
+        if (colErr?.code === '42703' || /column .*is_maintenance.* does not exist/i.test(colErr?.message || '')) {
+          await queryDb(`
+            UPDATE website_settings
+            SET 
+              brand_name = COALESCE($1, brand_name),
+              logo_url = COALESCE($2, logo_url),
+              contact_email = COALESCE($3, contact_email),
+              contact_phone = COALESCE($4, contact_phone),
+              contact_address = COALESCE($5, contact_address),
+              social_links = COALESCE($6, social_links),
+              updated_at = NOW()
+          `, [
+            brand_name,
+            logo_url,
+            contact_email,
+            contact_phone,
+            contact_address,
+            social_links ? JSON.stringify(social_links) : null
+          ]);
+        } else {
+          throw colErr;
+        }
+      }
+    } else {
+      await queryDb(`
+        UPDATE website_settings
+        SET 
+          brand_name = COALESCE($1, brand_name),
+          logo_url = COALESCE($2, logo_url),
+          contact_email = COALESCE($3, contact_email),
+          contact_phone = COALESCE($4, contact_phone),
+          contact_address = COALESCE($5, contact_address),
+          social_links = COALESCE($6, social_links),
+          updated_at = NOW()
+      `, [
+        brand_name,
+        logo_url,
+        contact_email,
+        contact_phone,
+        contact_address,
+        social_links ? JSON.stringify(social_links) : null
+      ]);
+    }
 
     // 2. Update Policies and Quick Links ONLY for the selected site
     const result = await queryDb(`
@@ -100,10 +154,14 @@ export async function PUT(request: Request) {
       site
     ]);
 
-    await queryDb(`
-      INSERT INTO audit_logs (action, entity, entity_id, details)
-      VALUES ('UPDATE_WEBSITE_SETTINGS', 'website_settings', $1, $2)
-    `, [site, JSON.stringify({ brand_name, contact_email, admin_id: auth.user.id })]);
+    try {
+      await queryDb(`
+        INSERT INTO audit_logs (action, entity, entity_id, details)
+        VALUES ('UPDATE_WEBSITE_SETTINGS', 'website_settings', $1, $2)
+      `, [site, JSON.stringify({ brand_name, contact_email, admin_id: auth.user.id })]);
+    } catch (auditErr) {
+      console.warn('Non-fatal audit log error on website settings update:', auditErr);
+    }
 
     if (is_maintenance !== undefined) {
       try {
@@ -114,6 +172,9 @@ export async function PUT(request: Request) {
     }
 
     // Invalidate Redis CMS and homepage caches immediately
+    await invalidateCache(CacheKeys.cms('global'));
+    await invalidateCache(CacheKeys.cms('fashion'));
+    await invalidateCache(CacheKeys.cms('coins'));
     await invalidateCachePattern('aadhya:cache:*:cms*');
     await invalidateCachePattern('aadhya:cache:*:homepage*');
     await invalidateCachePattern('aadhya:cache:*:settings*');
