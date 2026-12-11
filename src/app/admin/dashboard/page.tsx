@@ -112,6 +112,8 @@ export default function AdminDashboardPage() {
     recentUsers = []
   } = data || {};
 
+  const isSuperAdmin = admin.role === 'Super Admin';
+
   return (
     <div className="space-y-6 text-left pb-10 font-sans">
       {/* 1. Top Section: Header & Action Icons */}
@@ -177,12 +179,21 @@ export default function AdminDashboardPage() {
                     <span>Add New Product</span>
                   </Link>
 
-                  <Link
-                    href="/admin/orders"
-                    className="inline-flex items-center space-x-1.5 px-5 py-2.5 bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white font-bold text-xs rounded-full border border-white/30 transition-all"
-                  >
-                    <span>Manage Orders ({statistics.totalOrders})</span>
-                  </Link>
+                  {isSuperAdmin ? (
+                    <Link
+                      href="/admin/orders"
+                      className="inline-flex items-center space-x-1.5 px-5 py-2.5 bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white font-bold text-xs rounded-full border border-white/30 transition-all"
+                    >
+                      <span>Manage Orders ({statistics.totalOrders})</span>
+                    </Link>
+                  ) : (
+                    <Link
+                      href="/admin/products/fashion"
+                      className="inline-flex items-center space-x-1.5 px-5 py-2.5 bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white font-bold text-xs rounded-full border border-white/30 transition-all"
+                    >
+                      <span>Manage Products ({statistics.totalProducts})</span>
+                    </Link>
+                  )}
                 </div>
               </div>
 
@@ -205,8 +216,8 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* B. 4 Quick Stat Pill Cards (Matches Reference Image Row) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+          {/* B. Quick Stat Pill Cards */}
+          <div className={`grid grid-cols-2 ${isSuperAdmin ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 sm:gap-4`}>
             {/* Card 1: Catalog Items */}
             <div className="bg-[#fcfaf7] border border-[#ece4d5] rounded-2xl p-4 flex items-center space-x-3.5 shadow-sm hover:shadow transition-shadow">
               <div className="w-10 h-10 rounded-xl bg-amber-100/70 text-amber-700 flex items-center justify-center flex-shrink-0">
@@ -222,20 +233,22 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            {/* Card 2: Registered Users */}
-            <div className="bg-[#fcfaf7] border border-[#ece4d5] rounded-2xl p-4 flex items-center space-x-3.5 shadow-sm hover:shadow transition-shadow">
-              <div className="w-10 h-10 rounded-xl bg-blue-100/70 text-blue-700 flex items-center justify-center flex-shrink-0">
-                <Users className="w-5 h-5" />
+            {/* Card 2: Registered Users (Super Admin only) */}
+            {isSuperAdmin && (
+              <div className="bg-[#fcfaf7] border border-[#ece4d5] rounded-2xl p-4 flex items-center space-x-3.5 shadow-sm hover:shadow transition-shadow">
+                <div className="w-10 h-10 rounded-xl bg-blue-100/70 text-blue-700 flex items-center justify-center flex-shrink-0">
+                  <Users className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xl sm:text-2xl font-black text-[#14161f] block leading-none">
+                    {statistics.totalUsers}
+                  </span>
+                  <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mt-1 truncate">
+                    Users
+                  </span>
+                </div>
               </div>
-              <div className="min-w-0">
-                <span className="text-xl sm:text-2xl font-black text-[#14161f] block leading-none">
-                  {statistics.totalUsers}
-                </span>
-                <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider block mt-1 truncate">
-                  Users
-                </span>
-              </div>
-            </div>
+            )}
 
             {/* Card 3: Fashion Catalog */}
             <div className="bg-[#fcfaf7] border border-[#ece4d5] rounded-2xl p-4 flex items-center space-x-3.5 shadow-sm hover:shadow transition-shadow">
@@ -420,34 +433,36 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* D. Revenue & Quick Orders Bar */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="bg-white rounded-2xl p-5 border border-[#ece4d5] shadow-sm space-y-2">
-              <span className="text-xs font-bold text-gray-500 uppercase tracking-wider block">
-                Total Revenue
-              </span>
-              <div className="text-2xl font-black text-[#14161f]">
-                {formatCurrency(revenue.total)}
+          {/* D. Revenue & Quick Orders Bar (Super Admin only) */}
+          {isSuperAdmin && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="bg-white rounded-2xl p-5 border border-[#ece4d5] shadow-sm space-y-2">
+                <span className="text-xs font-bold text-gray-500 uppercase tracking-wider block">
+                  Total Revenue
+                </span>
+                <div className="text-2xl font-black text-[#14161f]">
+                  {formatCurrency(revenue.total)}
+                </div>
+                <div className="flex items-center space-x-1.5 text-xs font-bold text-emerald-600">
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>+18% from last month</span>
+                </div>
               </div>
-              <div className="flex items-center space-x-1.5 text-xs font-bold text-emerald-600">
-                <TrendingUp className="w-3.5 h-3.5" />
-                <span>+18% from last month</span>
-              </div>
-            </div>
 
-            <div className="bg-white rounded-2xl p-5 border border-[#ece4d5] shadow-sm space-y-2">
-              <span className="text-xs font-bold text-gray-500 uppercase tracking-wider block">
-                Today&apos;s Sales
-              </span>
-              <div className="text-2xl font-black text-[#14161f]">
-                {formatCurrency(revenue.today)}
-              </div>
-              <div className="flex items-center space-x-1.5 text-xs font-bold text-amber-700">
-                <Receipt className="w-3.5 h-3.5" />
-                <span>Active payment gateway</span>
+              <div className="bg-white rounded-2xl p-5 border border-[#ece4d5] shadow-sm space-y-2">
+                <span className="text-xs font-bold text-gray-500 uppercase tracking-wider block">
+                  Today&apos;s Sales
+                </span>
+                <div className="text-2xl font-black text-[#14161f]">
+                  {formatCurrency(revenue.today)}
+                </div>
+                <div className="flex items-center space-x-1.5 text-xs font-bold text-amber-700">
+                  <Receipt className="w-3.5 h-3.5" />
+                  <span>Active payment gateway</span>
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
         </div>
 
@@ -461,64 +476,66 @@ export default function AdminDashboardPage() {
             <span className="w-2.5 h-2.5 bg-emerald-500 rounded-full animate-pulse" title="Live store pulse" />
           </div>
 
-          {/* SECTION 1: Recent Orders ("Upcoming talks" equivalent in reference) */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-gray-500 uppercase tracking-wider">
-                Recent Orders
-              </span>
-              <Link 
-                href="/admin/orders"
-                className="text-xs font-bold text-amber-800 hover:text-amber-900 transition-colors"
-              >
-                View all
-              </Link>
-            </div>
+          {/* SECTION 1: Recent Orders (Super Admin only) */}
+          {isSuperAdmin && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-gray-500 uppercase tracking-wider">
+                  Recent Orders
+                </span>
+                <Link 
+                  href="/admin/orders"
+                  className="text-xs font-bold text-amber-800 hover:text-amber-900 transition-colors"
+                >
+                  View all
+                </Link>
+              </div>
 
-            <div className="space-y-2.5">
-              {recentOrders.length === 0 ? (
-                <div className="bg-white rounded-2xl p-4 border border-[#ece4d5] text-center text-xs text-gray-500 font-medium">
-                  No orders placed yet.
-                </div>
-              ) : (
-                recentOrders.slice(0, 3).map((ord: any, idx: number) => {
-                  const ordDate = ord.created_at ? new Date(ord.created_at) : new Date();
-                  const dayStr = String(ordDate.getDate()).padStart(2, '0');
-                  const monthStr = ordDate.toLocaleString('en-US', { month: 'short' }).toUpperCase();
-                  return (
-                    <div
-                      key={ord.id || idx}
-                      className="bg-white rounded-2xl p-3.5 border border-[#ece4d5] shadow-xs flex items-center space-x-3 hover:border-amber-300 transition-colors"
-                    >
-                      {/* Date badge on left matching reference image */}
-                      <div className="w-12 h-12 rounded-xl bg-[#f8f5ee] border border-[#e6dece] flex flex-col items-center justify-center flex-shrink-0 text-center">
-                        <span className="text-xs font-black text-[#14161f] leading-none">
-                          {dayStr}
-                        </span>
-                        <span className="text-[9px] font-bold text-amber-700 uppercase mt-0.5">
-                          {monthStr}
-                        </span>
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-black text-[#14161f] truncate">
-                            {ord.order_number}
+              <div className="space-y-2.5">
+                {recentOrders.length === 0 ? (
+                  <div className="bg-white rounded-2xl p-4 border border-[#ece4d5] text-center text-xs text-gray-500 font-medium">
+                    No orders placed yet.
+                  </div>
+                ) : (
+                  recentOrders.slice(0, 3).map((ord: any, idx: number) => {
+                    const ordDate = ord.created_at ? new Date(ord.created_at) : new Date();
+                    const dayStr = String(ordDate.getDate()).padStart(2, '0');
+                    const monthStr = ordDate.toLocaleString('en-US', { month: 'short' }).toUpperCase();
+                    return (
+                      <div
+                        key={ord.id || idx}
+                        className="bg-white rounded-2xl p-3.5 border border-[#ece4d5] shadow-xs flex items-center space-x-3 hover:border-amber-300 transition-colors"
+                      >
+                        {/* Date badge on left matching reference image */}
+                        <div className="w-12 h-12 rounded-xl bg-[#f8f5ee] border border-[#e6dece] flex flex-col items-center justify-center flex-shrink-0 text-center">
+                          <span className="text-xs font-black text-[#14161f] leading-none">
+                            {dayStr}
                           </span>
-                          <span className="text-xs font-bold text-emerald-700">
-                            {formatCurrency(ord.total_amount)}
+                          <span className="text-[9px] font-bold text-amber-700 uppercase mt-0.5">
+                            {monthStr}
                           </span>
                         </div>
-                        <span className="text-[11px] text-gray-500 block truncate mt-0.5 font-medium">
-                          {ord.customer_name} • {ord.status}
-                        </span>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-black text-[#14161f] truncate">
+                              {ord.order_number}
+                            </span>
+                            <span className="text-xs font-bold text-emerald-700">
+                              {formatCurrency(ord.total_amount)}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-gray-500 block truncate mt-0.5 font-medium">
+                            {ord.customer_name} • {ord.status}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })
-              )}
+                    );
+                  })
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* SECTION 2: Inventory Alerts ("Upcoming meetings" equivalent in reference) */}
           <div className="space-y-3">
@@ -571,51 +588,53 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* SECTION 3: Latest Shoutouts / Customer Signups ("Latest shoutouts" in reference) */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-gray-500 uppercase tracking-wider">
-                Latest shoutouts
-              </span>
-              <Link 
-                href="/admin/users"
-                className="text-xs font-bold text-amber-800 hover:text-amber-900 transition-colors"
-              >
-                View all
-              </Link>
-            </div>
+          {/* SECTION 3: Latest Shoutouts / Customer Signups (Super Admin only) */}
+          {isSuperAdmin && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-gray-500 uppercase tracking-wider">
+                  Latest shoutouts
+                </span>
+                <Link 
+                  href="/admin/users"
+                  className="text-xs font-bold text-amber-800 hover:text-amber-900 transition-colors"
+                >
+                  View all
+                </Link>
+              </div>
 
-            <div className="space-y-2.5">
-              {recentUsers.length === 0 ? (
-                <div className="bg-white rounded-2xl p-4 border border-[#ece4d5] text-center text-xs text-gray-500 font-medium">
-                  No registered customers yet.
-                </div>
-              ) : (
-                recentUsers.slice(0, 3).map((usr: any, idx: number) => (
-                  <div
-                    key={usr.id || idx}
-                    className="bg-white rounded-2xl p-3 border border-[#ece4d5] shadow-xs flex items-center space-x-3 hover:border-amber-300 transition-colors"
-                  >
-                    <div className="relative flex-shrink-0">
-                      <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-[#ba8c4d] to-[#d6af6e] text-[#14161f] font-black text-xs flex items-center justify-center shadow-xs">
-                        {usr.name ? usr.name.charAt(0).toUpperCase() : 'C'}
-                      </div>
-                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white" />
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <span className="text-xs font-black text-[#14161f] block truncate">
-                        {usr.name}
-                      </span>
-                      <span className="text-[10px] text-gray-500 font-medium block truncate">
-                        Customer Member
-                      </span>
-                    </div>
+              <div className="space-y-2.5">
+                {recentUsers.length === 0 ? (
+                  <div className="bg-white rounded-2xl p-4 border border-[#ece4d5] text-center text-xs text-gray-500 font-medium">
+                    No registered customers yet.
                   </div>
-                ))
-              )}
+                ) : (
+                  recentUsers.slice(0, 3).map((usr: any, idx: number) => (
+                    <div
+                      key={usr.id || idx}
+                      className="bg-white rounded-2xl p-3 border border-[#ece4d5] shadow-xs flex items-center space-x-3 hover:border-amber-300 transition-colors"
+                    >
+                      <div className="relative flex-shrink-0">
+                        <div className="w-9 h-9 rounded-full bg-gradient-to-tr from-[#ba8c4d] to-[#d6af6e] text-[#14161f] font-black text-xs flex items-center justify-center shadow-xs">
+                          {usr.name ? usr.name.charAt(0).toUpperCase() : 'C'}
+                        </div>
+                        <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 rounded-full border-2 border-white" />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <span className="text-xs font-black text-[#14161f] block truncate">
+                          {usr.name}
+                        </span>
+                        <span className="text-[10px] text-gray-500 font-medium block truncate">
+                          Customer Member
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
         </div>
 

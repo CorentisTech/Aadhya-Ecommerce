@@ -266,6 +266,7 @@ export async function GET(request: Request) {
     };
 
     const totalRev = Number(rStats.total_revenue) || 0;
+    const isSuperAdmin = auth.role === 'super_admin';
 
     return NextResponse.json({
       success: true,
@@ -278,36 +279,47 @@ export async function GET(request: Request) {
         totalCategories: Number(cStats.total_categories) || 0,
         fashionCategories: Number(cStats.fashion_categories) || 0,
         numismaticCategories: Number(cStats.numismatic_categories) || 0,
-        totalUsers: Number(uStats.total_users) || 0,
-        newUsers: Number(uStats.new_users) || 0,
-        totalOrders: Number(oStats.total_orders) || 0,
-        ordersReceived: Number(oStats.orders_received) || 0,
-        ordersApproved: Number(oStats.orders_approved) || 0,
-        ordersDispatched: Number(oStats.orders_dispatched) || 0,
-        ordersDelivered: Number(oStats.orders_delivered) || 0,
-        ordersCancelled: Number(oStats.orders_cancelled) || 0,
-        ordersReturned: Number(oStats.orders_returned) || 0,
+        totalUsers: isSuperAdmin ? (Number(uStats.total_users) || 0) : 0,
+        newUsers: isSuperAdmin ? (Number(uStats.new_users) || 0) : 0,
+        totalOrders: isSuperAdmin ? (Number(oStats.total_orders) || 0) : 0,
+        ordersReceived: isSuperAdmin ? (Number(oStats.orders_received) || 0) : 0,
+        ordersApproved: isSuperAdmin ? (Number(oStats.orders_approved) || 0) : 0,
+        ordersDispatched: isSuperAdmin ? (Number(oStats.orders_dispatched) || 0) : 0,
+        ordersDelivered: isSuperAdmin ? (Number(oStats.orders_delivered) || 0) : 0,
+        ordersCancelled: isSuperAdmin ? (Number(oStats.orders_cancelled) || 0) : 0,
+        ordersReturned: isSuperAdmin ? (Number(oStats.orders_returned) || 0) : 0,
         lowStockCount: Number(sStats.low_stock) || 0,
         outOfStockCount: Number(sStats.out_of_stock) || 0,
       },
-      revenue: {
-        total: totalRev,
-        today: Number(rStats.today_revenue) || 0,
-        weekly: Number(rStats.weekly_revenue) || 0,
-        monthly: Number(rStats.monthly_revenue) || 0,
-        yearly: Number(rStats.yearly_revenue) || 0,
-        pending: Number(rStats.pending_revenue) || 0,
-        delivered: Number(rStats.delivered_revenue) || 0,
-        averageOrderValue: Math.round(Number(rStats.average_order_value) || 0)
-      },
-      chartData: dailyAnalytics || [],
+      revenue: isSuperAdmin
+        ? {
+            total: totalRev,
+            today: Number(rStats.today_revenue) || 0,
+            weekly: Number(rStats.weekly_revenue) || 0,
+            monthly: Number(rStats.monthly_revenue) || 0,
+            yearly: Number(rStats.yearly_revenue) || 0,
+            pending: Number(rStats.pending_revenue) || 0,
+            delivered: Number(rStats.delivered_revenue) || 0,
+            averageOrderValue: Math.round(Number(rStats.average_order_value) || 0)
+          }
+        : {
+            total: 0,
+            today: 0,
+            weekly: 0,
+            monthly: 0,
+            yearly: 0,
+            pending: 0,
+            delivered: 0,
+            averageOrderValue: 0
+          },
+      chartData: isSuperAdmin ? (dailyAnalytics || []) : [],
       domainComparison: {
-        fashion: fashionMetrics,
-        numismatics: numismaticsMetrics
+        fashion: { ...fashionMetrics, revenue: isSuperAdmin ? fashionMetrics.revenue : 0 },
+        numismatics: { ...numismaticsMetrics, revenue: isSuperAdmin ? numismaticsMetrics.revenue : 0 }
       },
-      recentOrders: recentOrders || [],
+      recentOrders: isSuperAdmin ? (recentOrders || []) : [],
       lowStockAlerts: lowStockAlerts || [],
-      recentUsers: recentUsers || []
+      recentUsers: isSuperAdmin ? (recentUsers || []) : []
     });
 
   } catch (err: any) {

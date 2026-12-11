@@ -10,6 +10,7 @@ import {
 
 interface AdminUser {
   id: string;
+  full_name?: string;
   first_name: string;
   last_name: string;
   email: string;
@@ -171,7 +172,13 @@ export default function AdminManagementPage() {
 
   const formatDateTime = (d: string | null) => {
     if (!d) return 'Never';
-    return new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return new Date(d).toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   };
 
   return (
@@ -237,7 +244,9 @@ export default function AdminManagementPage() {
                 {admins.map((admin) => (
                   <tr key={admin.id} className="border-b border-gray-50 hover:bg-gray-50/40 transition-colors">
                     <td className="px-5 py-3.5">
-                      <span className="text-xs font-bold text-gray-900">{admin.first_name} {admin.last_name}</span>
+                      <span className="text-xs font-bold text-gray-900">
+                        {admin.full_name || `${admin.first_name || ''} ${admin.last_name || ''}`.trim() || admin.email}
+                      </span>
                     </td>
                     <td className="px-5 py-3.5">
                       <span className="text-xs text-gray-600">{admin.email}</span>
@@ -291,12 +300,16 @@ export default function AdminManagementPage() {
       {/* Permission Reference Card */}
       <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm">
         <h3 className="text-xs font-bold text-gray-900 tracking-wide uppercase mb-4">Role Permissions Reference</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {[
-            { role: 'Super Admin', perms: 'Full Access — All modules, admin management, security settings' },
-            { role: 'Admin', perms: 'Products, Categories, Orders, Users, Tracking, Reviews, Revenue, CMS' },
-            { role: 'Editor', perms: 'Products, Categories, Banners, Offers, CMS/Policies' },
-            { role: 'Support', perms: 'Users, Orders, Tracking, Support Tickets' },
+            {
+              role: 'Super Admin',
+              perms: 'Full Access — All modules unlocked: Display, Edit & Delete Products, Orders, Users, Finance & Revenue, Website CMS, and Admin Management',
+            },
+            {
+              role: 'Admin',
+              perms: 'Product Management Only — Add Product, Delete Product, Login & Logout, with a product-focused Dashboard',
+            },
           ].map((item) => (
             <div key={item.role} className="p-3.5 rounded-xl bg-gray-50 border border-gray-100">
               <p className="text-[10px] font-extrabold tracking-widest uppercase text-gray-700 mb-1.5">{item.role}</p>
@@ -357,9 +370,8 @@ export default function AdminManagementPage() {
                     onChange={(e) => setAddForm(p => ({ ...p, role: e.target.value }))}
                     className="w-full bg-gray-50 border border-gray-200 px-4 py-2.5 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-[#cca05b] appearance-none"
                   >
-                    <option value="admin">Admin</option>
-                    <option value="editor">Editor</option>
-                    <option value="support">Support</option>
+                    <option value="super_admin">Super Admin (Full Access)</option>
+                    <option value="admin">Admin (Product Management Only)</option>
                   </select>
                 </div>
                 <div className="space-y-1.5">
@@ -399,17 +411,15 @@ export default function AdminManagementPage() {
                 <button onClick={() => setEditAdmin(null)} className="p-1.5 rounded-lg hover:bg-gray-100"><X className="w-4 h-4" /></button>
               </div>
               <p className="text-xs text-gray-500">
-                Changing role for <strong>{editAdmin.first_name} {editAdmin.last_name}</strong> ({editAdmin.email})
+                Changing role for <strong>{editAdmin.full_name || `${editAdmin.first_name} ${editAdmin.last_name}`.trim() || editAdmin.email}</strong> ({editAdmin.email})
               </p>
               <select
                 value={editRole}
                 onChange={(e) => setEditRole(e.target.value)}
                 className="w-full bg-gray-50 border border-gray-200 px-4 py-2.5 rounded-xl text-xs text-gray-900 focus:outline-none focus:border-[#cca05b] appearance-none"
               >
-                <option value="super_admin">Super Admin</option>
-                <option value="admin">Admin</option>
-                <option value="editor">Editor</option>
-                <option value="support">Support</option>
+                <option value="super_admin">Super Admin (Full Access)</option>
+                <option value="admin">Admin (Product Management Only)</option>
               </select>
               <div className="flex gap-3">
                 <button onClick={() => setEditAdmin(null)}

@@ -221,7 +221,7 @@ export async function validateAdminSession(request?: Request) {
 // Permission matrix
 const PERMISSIONS: Record<string, string[]> = {
   super_admin: ['*'],
-  admin: ['products', 'categories', 'orders', 'users', 'tracking', 'reviews', 'revenue', 'cms', 'support'],
+  admin: ['products'],
   editor: ['products', 'categories', 'banners', 'offers', 'cms'],
   support: ['users', 'orders', 'tracking', 'support'],
 };

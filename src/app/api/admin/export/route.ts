@@ -17,7 +17,7 @@ function toCSV(rows: any[], columns: { key: string; label: string }[]): string {
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireAdmin(request);
+    const auth = await requireAdmin(request, 'revenue');
     if (!auth.authorized) return auth.response;
 
     const { searchParams } = new URL(request.url);

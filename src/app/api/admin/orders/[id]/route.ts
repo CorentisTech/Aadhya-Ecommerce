@@ -7,7 +7,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requireAdmin(request);
+    const auth = await requireAdmin(request, 'orders');
     if (!auth.authorized) return auth.response;
 
     const { id } = await params;

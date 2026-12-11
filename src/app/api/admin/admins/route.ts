@@ -16,7 +16,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: 'Only Super Admin can manage admins' }, { status: 403 });
     }
 
-    const admins = await queryDb(`
+    const rows = await queryDb(`
       SELECT 
         a.id,
         a.full_name,
@@ -25,9 +25,11 @@ export async function GET(request: Request) {
         CASE WHEN a.is_active THEN 'active' ELSE 'disabled' END AS status,
         a.is_active,
         a.permissions,
+        u.last_sign_in_at AS last_login_at,
         a.created_at,
         a.updated_at
       FROM administrators a
+      LEFT JOIN auth.users u ON u.id = a.id
       ORDER BY 
         CASE a.role 
           WHEN 'super_admin' THEN 1 
@@ -38,6 +40,16 @@ export async function GET(request: Request) {
         END,
         a.created_at DESC
     `);
+
+    const admins = (rows || []).map((a: any) => {
+      const parts = (a.full_name || '').trim().split(/\s+/).filter(Boolean);
+      return {
+        ...a,
+        full_name: a.full_name || a.email?.split('@')[0] || 'Admin',
+        first_name: parts[0] || a.email?.split('@')[0] || 'Admin',
+        last_name: parts.slice(1).join(' ') || '',
+      };
+    });
 
     return NextResponse.json({ success: true, admins });
   } catch (err: any) {
@@ -65,9 +77,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'All fields are required' }, { status: 400 });
     }
 
-    const validRoles = ['admin', 'editor', 'support'];
+    const validRoles = ['super_admin', 'admin'];
     if (!validRoles.includes(role)) {
-      return NextResponse.json({ success: false, error: 'Invalid role. Cannot create super_admin.' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'Invalid role. Choose Super Admin or Admin.' }, { status: 400 });
     }
 
     if (password.length < 8) {

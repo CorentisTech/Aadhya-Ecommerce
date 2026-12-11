@@ -4,7 +4,7 @@ import { requireAdmin } from '@/utils/adminAuth';
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireAdmin(request);
+    const auth = await requireAdmin(request, 'users');
     if (!auth.authorized) return auth.response;
 
     const { searchParams } = new URL(request.url);

@@ -120,6 +120,18 @@ export default function AdminLayout({
           role: displayRole,
           avatar: p.avatar || 'male',
         });
+
+        // Non-super-admin (Admin) only has access to Dashboard and Product Manager
+        if (
+          role !== 'super_admin' &&
+          pathname &&
+          !pathname.startsWith('/admin/dashboard') &&
+          !pathname.startsWith('/admin/products')
+        ) {
+          router.replace('/admin/dashboard');
+          return;
+        }
+
         setAuthChecked(true);
       } catch (err) {
         console.error('Admin auth check failed:', err);
@@ -188,18 +200,21 @@ export default function AdminLayout({
     return pathname.startsWith(path);
   };
 
-  const navLinks = [
-    { name: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard, exact: true },
-    { name: 'Users', href: '/admin/users', icon: Users },
-    { name: 'Product Manager', href: '/admin/products/fashion', icon: ShoppingBag },
-    { name: 'Sales & Orders', href: '/admin/orders', icon: Receipt },
-    { name: 'Categories', href: '/admin/categories/fashion', icon: Tags },
-    { name: 'Revenue Reports', href: '/admin/revenue', icon: TrendingUp },
-    { name: 'Website CMS', href: '/admin/website', icon: Globe },
+  const allNavLinks = [
+    { name: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard, exact: true, superAdminOnly: false },
+    { name: 'Users', href: '/admin/users', icon: Users, superAdminOnly: true },
+    { name: 'Product Manager', href: '/admin/products/fashion', icon: ShoppingBag, superAdminOnly: false },
+    { name: 'Sales & Orders', href: '/admin/orders', icon: Receipt, superAdminOnly: true },
+    { name: 'Categories', href: '/admin/categories/fashion', icon: Tags, superAdminOnly: true },
+    { name: 'Revenue Reports', href: '/admin/revenue', icon: TrendingUp, superAdminOnly: true },
+    { name: 'Website CMS', href: '/admin/website', icon: Globe, superAdminOnly: true },
 
-    { name: 'Admin Management', href: '/admin/admins', icon: Shield },
-    { name: 'Settings', href: '/admin/profile', icon: Settings },
+    { name: 'Admin Management', href: '/admin/admins', icon: Shield, superAdminOnly: true },
+    { name: 'Settings', href: '/admin/profile', icon: Settings, superAdminOnly: true },
   ];
+
+  const isSuperAdmin = adminProfile.role === 'Super Admin';
+  const navLinks = isSuperAdmin ? allNavLinks : allNavLinks.filter((l) => !l.superAdminOnly);
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full justify-between select-none text-left p-4 lg:p-5 bg-[#14161f]">

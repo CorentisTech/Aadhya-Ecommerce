@@ -3,7 +3,7 @@ import { createClient } from '@/utils/supabase/server';
 import { requireAdmin } from '@/utils/adminAuth';
 
 export async function GET(request: Request) {
-  const auth = await requireAdmin(request);
+  const auth = await requireAdmin(request, 'revenue');
   if (!auth.authorized) return auth.response;
 
   const supabase = await createClient();
