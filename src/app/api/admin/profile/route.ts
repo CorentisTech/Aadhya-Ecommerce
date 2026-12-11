@@ -25,12 +25,27 @@ export async function GET(request: Request) {
     const user = auth.user;
 
     // Fetch authoritative administrator record — all fields from administrators
-    const adminRows = await queryDb(
-      `SELECT id, email, full_name, role, is_active, permissions, phone, avatar, created_at
-       FROM administrators
-       WHERE id = $1`,
-      [user.id]
-    );
+    let adminRows;
+    try {
+      adminRows = await queryDb(
+        `SELECT id, email, full_name, role, is_active, permissions, phone, avatar, created_at
+         FROM administrators
+         WHERE id = $1`,
+        [user.id]
+      );
+    } catch (colErr: any) {
+      // Graceful fallback if Migration 1 (phone/avatar columns) has not been applied yet
+      if (colErr?.code === '42703' || /column .* does not exist/i.test(colErr?.message || '')) {
+        adminRows = await queryDb(
+          `SELECT id, email, full_name, role, is_active, permissions, created_at
+           FROM administrators
+           WHERE id = $1`,
+          [user.id]
+        );
+      } else {
+        throw colErr;
+      }
+    }
 
     const admin = adminRows && adminRows.length > 0 ? adminRows[0] : null;
     if (!admin) {

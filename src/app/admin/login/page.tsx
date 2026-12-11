@@ -101,6 +101,7 @@ export default function AdminLoginPage() {
         const { data: enrollData, error: enrollErr } = await supabase.auth.mfa.enroll({
           factorType: 'totp',
           friendlyName: 'Microsoft Authenticator',
+          issuer: 'Aadhya Online Admin',
         });
 
         if (enrollErr || !enrollData) {
