@@ -1,9 +1,15 @@
 'use client';
 
 import React from 'react';
+import { usePathname } from 'next/navigation';
 import { MessageCircle } from 'lucide-react';
 
 export function WhatsAppButton() {
+  const pathname = usePathname();
+  if (pathname?.startsWith('/admin')) {
+    return null;
+  }
+
   const phoneNumber = '919284777145';
   const defaultMessage = encodeURIComponent('Hello AADHYA, I have an inquiry.');
   const whatsappUrl = `https://wa.me/${phoneNumber}?text=${defaultMessage}`;

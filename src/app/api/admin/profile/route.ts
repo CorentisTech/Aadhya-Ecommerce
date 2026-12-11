@@ -135,10 +135,31 @@ export async function PUT(request: Request) {
 
     if (updates.length > 0) {
       updates.push('updated_at = NOW()');
-      await queryDb(
-        `UPDATE administrators SET ${updates.join(', ')} WHERE id = $1`,
-        params
-      );
+      try {
+        await queryDb(
+          `UPDATE administrators SET ${updates.join(', ')} WHERE id = $1`,
+          params
+        );
+      } catch (colErr: any) {
+        if (colErr?.code === '42703' || /column .* does not exist/i.test(colErr?.message || '')) {
+          // Graceful fallback if Migration 1 (phone/avatar columns) has not been applied yet
+          const fallbackUpdates: string[] = [];
+          const fallbackParams: any[] = [user.id];
+          if (nameToSet) {
+            fallbackUpdates.push('full_name = $2');
+            fallbackParams.push(nameToSet);
+          }
+          if (fallbackUpdates.length > 0) {
+            fallbackUpdates.push('updated_at = NOW()');
+            await queryDb(
+              `UPDATE administrators SET ${fallbackUpdates.join(', ')} WHERE id = $1`,
+              fallbackParams
+            );
+          }
+        } else {
+          throw colErr;
+        }
+      }
     }
 
     // NOTE: We deliberately do NOT touch the profiles table for admin users.
