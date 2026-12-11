@@ -5,6 +5,7 @@ import { Product } from '../data/mockData';
 import { useRouter, usePathname } from 'next/navigation';
 import { createClient } from '@/utils/supabase/client';
 import { getDeviceId, getDeviceName } from '@/utils/device';
+import { trackCookieEvent } from '@/lib/cookieConsent';
 
 export type PageType = 'home' | 'numismatics' | 'wishlist' | 'checkout' | 'account';
 
@@ -418,6 +419,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return [...prevCart, { product, quantity, selectedSize: size, selectedColor: color }];
     });
     setCartOpen(true);
+
+    // Track consented analytics cookie event with product, price, and cart info
+    const nextCartCount = cart.reduce((acc, item) => acc + item.quantity, 0) + quantity;
+    const nextCartTotal =
+      cart.reduce((acc, item) => acc + (Number(item.product.price) || 0) * item.quantity, 0) +
+      (Number(product.price) || 0) * quantity;
+    trackCookieEvent({
+      eventType: 'add_to_cart',
+      productId: String(product.id),
+      productName: product.name,
+      price: Number(product.price) || 0,
+      department: product.department || (pathname?.startsWith('/numismatics') ? 'coins' : 'fashion'),
+      cartCount: nextCartCount,
+      cartTotal: nextCartTotal,
+      pagePath: pathname || '/',
+    });
 
     if (isLoggedIn) {
       const deviceId = getDeviceId();

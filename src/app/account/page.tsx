@@ -124,6 +124,7 @@ export default function AccountPage() {
   const [otpSent, setOtpSent] = useState(false);
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [consentAccepted, setConsentAccepted] = useState(false);
 
   // Orders State
   const [orders, setOrders] = useState<Order[]>([]);
@@ -278,6 +279,10 @@ export default function AccountPage() {
       setAuthError('Please enter a valid email address.');
       return;
     }
+    if (!consentAccepted) {
+      setAuthError('Please agree to the Terms of Use & Privacy Policy and confirm you are above 18 years old.');
+      return;
+    }
 
     setIsAuthLoading(true);
     try {
@@ -417,9 +422,39 @@ export default function AccountPage() {
                 </div>
               </div>
 
+              <label className="flex items-start gap-2.5 text-[11px] text-[#5B5046] leading-relaxed cursor-pointer select-none pt-1">
+                <input
+                  type="checkbox"
+                  checked={consentAccepted}
+                  onChange={(e) => setConsentAccepted(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 accent-[#181818] rounded cursor-pointer shrink-0"
+                />
+                <span>
+                  By continuing, I agree to the{' '}
+                  <a
+                    href="/terms-and-conditions"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline font-bold text-[#181818] hover:text-[#996522]"
+                  >
+                    Terms of Use
+                  </a>{' '}
+                  &amp;{' '}
+                  <a
+                    href="/privacy-policy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline font-bold text-[#181818] hover:text-[#996522]"
+                  >
+                    Privacy Policy
+                  </a>{' '}
+                  and I am above 18 years old.
+                </span>
+              </label>
+
               <button
                 type="submit"
-                disabled={isAuthLoading}
+                disabled={isAuthLoading || !consentAccepted}
                 className="w-full py-3.5 bg-[#181818] text-[#FAF7F2] hover:bg-black rounded-2xl text-xs font-bold tracking-widest uppercase transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 {isAuthLoading ? (

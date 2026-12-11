@@ -11,6 +11,7 @@ import { AccountPage } from '@/components/ui/AccountPage';
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav';
 import { WhatsAppButton } from '@/components/ui/WhatsAppButton';
 import { OfflineGate } from '@/components/ui/OfflineGate';
+import { CookieConsentBanner } from '@/components/ui/CookieConsentBanner';
 
 export const metadata: Metadata = {
   title: "Aadhya | Indian Women's Fashion & Numismatics",
@@ -47,6 +48,7 @@ export default function RootLayout({
 
             {/* Global Communication & Offline Interceptors */}
             <WhatsAppButton />
+            <CookieConsentBanner />
             <OfflineGate />
           </AppProvider>
         </PageTransitionProvider>

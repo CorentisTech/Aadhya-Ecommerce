@@ -19,6 +19,7 @@ import {
 import { motion } from 'framer-motion';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
+import { openCookiePreferencesModal } from '@/lib/cookieConsent';
 
 export const Footer: React.FC = () => {
   const pathname = usePathname();
@@ -118,6 +119,16 @@ export const Footer: React.FC = () => {
             <li><Link href={`/track-order${siteQuery}`} className="hover:text-white transition-colors duration-300">Track Order</Link></li>
             <li><Link href={`/cancellation-and-refund${siteQuery}`} className="hover:text-white transition-colors duration-300">Cancellation & Refund</Link></li>
             <li><Link href={`/shipping-policy${siteQuery}`} className="hover:text-white transition-colors duration-300">Shipping Policy</Link></li>
+            <li><Link href="/cookie-policy" className="hover:text-white transition-colors duration-300">Cookie Policy</Link></li>
+            <li>
+              <button
+                type="button"
+                onClick={openCookiePreferencesModal}
+                className="hover:text-white transition-colors duration-300 cursor-pointer text-left"
+              >
+                Cookie Preferences
+              </button>
+            </li>
           </ul>
         </div>
 

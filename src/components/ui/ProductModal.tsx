@@ -5,6 +5,7 @@ import { useApp } from '../../context/AppContext';
 import { ProductVisual } from './ProductVisual';
 import { X, Heart, ShoppingBag } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { trackCookieEvent } from '@/lib/cookieConsent';
 
 export const ProductModal: React.FC = () => {
   const {
@@ -33,6 +34,13 @@ export const ProductModal: React.FC = () => {
       setSelectedColor(product.colors && product.colors.length > 0 ? product.colors[0] : '');
       setQuantity(1);
       setAddedSuccess(false);
+      trackCookieEvent({
+        eventType: 'product_view',
+        productId: String(product.id),
+        productName: product.name,
+        price: Number(product.price) || 0,
+        department: product.department || 'fashion',
+      });
     }
   }, [product]);
 

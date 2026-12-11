@@ -21,7 +21,8 @@ import {
   Sparkles,
   Sun,
   Moon,
-  ChevronDown
+  ChevronDown,
+  Cookie
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createClient } from '@/utils/supabase/client';
@@ -208,7 +209,7 @@ export default function AdminLayout({
     { name: 'Categories', href: '/admin/categories/fashion', icon: Tags, superAdminOnly: true },
     { name: 'Revenue Reports', href: '/admin/revenue', icon: TrendingUp, superAdminOnly: true },
     { name: 'Website CMS', href: '/admin/website', icon: Globe, superAdminOnly: true },
-
+    { name: 'Cookie & Visitor Data', href: '/admin/analytics', icon: Cookie, superAdminOnly: true },
     { name: 'Admin Management', href: '/admin/admins', icon: Shield, superAdminOnly: true },
     { name: 'Settings', href: '/admin/profile', icon: Settings, superAdminOnly: true },
   ];
